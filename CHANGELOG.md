@@ -1,5 +1,36 @@
 # Changelog
 
+## Unreleased
+
+Generated resources use swift-roost's `@Resource` macro. Generated apps depend
+on swift-roost 2.6.0 or later and ESW 1.7.0 or later.
+
+- `roost gen html`, `gen resource` and `gen live` write a `@Resource`
+  controller. Its seven actions are written out as the conventions run them,
+  so you can read and change them: change a method to replace its convention,
+  or delete it to go back to the convention. `--bare` writes an empty
+  `@Resource` struct that leaves every action to the conventions.
+- The generated context is a `ResourceContext`: `list()`, `get(_:)`,
+  `create(_:)`, `update(_:with:)` and `delete(_:)`, with the fields a request
+  may set in `permitted` and its rules in `validate(_:)`. A scoped context
+  reaches its records through a `ScopedRepo` and finds the signed-in user in
+  `init(_ conn:)`. The JSON controller and the live page call the same
+  context. `Create<Model>Input` and the controllers' `currentUserID` helper
+  are gone. A context scoped to an owner other than the user, from `gen
+  context` or `--model-only`, has no `init(_ conn:)` and conforms to
+  `ResourceContext` once you add one.
+- Page titles and flash messages name a multi-word resource in words, as
+  `@Resource` does, so `BlogPost` reads "Blog post".
+- A word that ends in `us` is pluralized with `es`, as in swift-roost, so
+  `Bus` gives `Buses` instead of `Bi`.
+
+### Upgrade
+
+An existing app keeps its contexts and controllers, which still compile. To
+adopt `@Resource` for a resource, rewrite its context to the new shape, as
+`roost gen context` writes it, and replace its controller with a `@Resource`
+struct.
+
 ## 3.0.1 — 2026-10-22
 
 - Generated apps depend on swift-roost 2.5.0 or later and support macOS 15 or
