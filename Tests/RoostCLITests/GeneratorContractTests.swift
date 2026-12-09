@@ -58,15 +58,54 @@ struct GeneratorContractTests {
         #expect(ProjectDiscovery.findRoot(from: root.appendingPathComponent("Sources/Probe").path) == root.path)
     }
 
+    @Test("A generated HTML controller writes out the seven actions @Resource would run")
+    func resourceController() throws {
+        let html = GeneratorTemplates.htmlController(name: "Todo", pluralName: "Todos", scopeKey: "user_id")
+        #expect(html.contains("@Resource\nstruct TodoController {"))
+        #expect(html.contains("static let plugs: [ActionPlug<Action>] = [.plug(requireAuth())]"))
+        for action in ["index() async throws", "new() throws", "create() async throws", "show() async throws",
+                       "edit() async throws", "update() async throws", "delete() async throws"] {
+            #expect(html.contains("    func \(action) -> Connection {"), "\(action)")
+        }
+        #expect(html.components(separatedBy: "    func ").count == 8)
+        #expect(html.contains("context.create(conn.permit(Context.permitted))"))
+        #expect(!html.contains("currentUserID"))
+        // Titles and flash messages read as @Resource writes them.
+        let multiWord = GeneratorTemplates.htmlController(name: "BlogPost", pluralName: "BlogPosts")
+        for text in [#"title: "Blog posts""#, #"title: "New Blog post""#, #""Blog post created""#,
+                     "BlogPostsIndexView(blogPosts: context.list())"] {
+            #expect(multiWord.contains(text), "\(text)")
+        }
+    }
+
+    @Test("A bare controller leaves every action to @Resource")
+    func bareController() {
+        let bare = GeneratorTemplates.htmlController(name: "Category", pluralName: "Categories", bare: true)
+        #expect(bare.contains("@Resource\nstruct CategoryController {}"))
+    }
+
+    @Test("A generated context is a ResourceContext with permitted fields, not an input type",
+          arguments: ["user_id", nil] as [String?])
+    func resourceContext(scope: String?) throws {
+        let fields = try FieldParser.parse(["title:string", "done:bool"])
+        let context = GeneratorTemplates.contextTemplate(name: "Todo", pluralName: "Todos", fields: fields, scopeKey: scope)
+        #expect(context.contains("struct TodosContext: ResourceContext {"))
+        #expect(context.contains(#"static let permitted = Permitted<Todo>(\.title, \.done)"#))
+        #expect(context.contains("init(_ conn: Connection)"))
+        #expect(context.contains(#".required(\.title)"#))
+        #expect(!context.contains("Input"))
+        if scope != nil {
+            #expect(context.contains(#"todos = repo.scoped(\Todo.userId, to: userID)"#))
+        } else {
+            #expect(context.contains("let repo: any Repo"))
+        }
+    }
+
     @Test("Generated resources route to controllers and permit only their input fields")
     func controllers() throws {
-        let fields = try FieldParser.parse(["title:string"])
-        let html = GeneratorTemplates.htmlController(name: "Todo", pluralName: "Todos", fields: fields, scopeKey: "user_id")
-        #expect(html.contains("struct TodoController: Controller"))
-        #expect(html.contains("static let plugs: [ActionPlug<Action>] = [.plug(requireAuth())]"))
-        #expect(html.contains("try conn.permit(CreateTodoInput.self)"))
-        let json = GeneratorTemplates.jsonController(name: "Todo", pluralName: "Todos", fields: fields)
+        let json = GeneratorTemplates.jsonController(name: "Todo", pluralName: "Todos")
         #expect(json.contains("struct TodoAPIController: Controller"))
+        #expect(json.contains("conn.permit(TodosContext.permitted)"))
         #expect(!json.contains("currentUserID"))
         #expect(GeneratorTemplates.htmlRegistration(name: "Todo", pluralName: "Todos") == #"resources("/todos", TodoController.self)"#)
         #expect(GeneratorTemplates.jsonRegistration(name: "Todo", pluralName: "Todos")
@@ -80,13 +119,15 @@ struct GeneratorContractTests {
     @Test("A live resource's index renders its live page, which checks its owner on every event")
     func live() throws {
         let fields = try FieldParser.parse(["title:string", "done:bool", "score:double"])
-        let controller = GeneratorTemplates.htmlController(name: "Todo", pluralName: "Todos", fields: fields, scopeKey: "user_id", liveIndex: true)
+        let controller = GeneratorTemplates.htmlController(name: "Todo", pluralName: "Todos", scopeKey: "user_id", liveIndex: true)
         #expect(controller.contains(#"try await TodosLive.route.render(conn, title: "Todos")"#))
         #expect(!controller.contains("TodosIndexView"))
         let page = LiveTemplates.livePage(name: "Todo", pluralName: "Todos", scopeKey: "user_id")
-        #expect(page.contains("guard try Self.currentUserID(conn) == state.scopeId else { throw LiveError.unauthorized }"))
-        #expect(page.contains("context.deleteTodo(id: id, scopeId: state.scopeId)"))
-        #expect(!LiveTemplates.livePage(name: "Todo", pluralName: "Todos", scopeKey: nil).contains("scopeId"))
+        #expect(page.contains("guard context.todos.owner == state.userID else { throw LiveError.unauthorized }"))
+        #expect(page.contains("FormValues(values).decode(TodosContext.permitted)"))
+        #expect(page.contains("TodosContext.validate(changes)"))
+        #expect(page.contains("context.delete(id)"))
+        #expect(!LiveTemplates.livePage(name: "Todo", pluralName: "Todos", scopeKey: nil).contains("userID"))
         let template = LiveTemplates.liveTemplate(name: "Todo", pluralName: "Todos", fields: fields)
         #expect(template.contains(#"<.form action="/todos" method="post" id="new-todo" attributes={["esw-submit": "save", "esw-change": "validate"]}>"#))
         #expect(template.contains(#"<.input field={form["done"]} label="Done" type="checkbox" />"#))

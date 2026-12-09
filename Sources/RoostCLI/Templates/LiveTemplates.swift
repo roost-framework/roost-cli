@@ -7,35 +7,25 @@ enum LiveTemplates {
     /// The `LivePage` for the index: the list, a create form validated as you type, and delete.
     static func livePage(name: String, pluralName: String, scopeKey: String?) -> String {
         let plural = toLowerFirst(pluralName)
-        let context = "\(pluralName)Context(repo: conn.repo())"
+        let context = "\(pluralName)Context"
         let scoped = scopeKey != nil
-        let scopeArgument = scoped ? ", scopeId: state.scopeId" : ""
-        let listArgument = scoped ? "scopeId: state.scopeId" : ""
         let route = scoped ? """
             static let route = LiveRoute(\(pluralName)Live(), path: "/_live/\(plural)") { conn in
-                    _ = try \(pluralName)Live.currentUserID(conn)
+                    _ = try \(context)(conn)
                 }
             """ : """
             static let route = LiveRoute(\(pluralName)Live(), path: "/_live/\(plural)")
             """
         let mount = scoped ? """
-            let scopeId = try Self.currentUserID(conn)
-                    return try await State(scopeId: scopeId, \(plural): \(context).list\(pluralName)(scopeId: scopeId))
+            let records = try \(context)(conn)
+                    return try await State(userID: records.\(plural).owner, \(plural): records.list())
             """ : """
-            try await State(\(plural): \(context).list\(pluralName)())
+            try await State(\(plural): \(context)(conn).list())
             """
         let ownerCheck = scoped ? """
 
                     // The page belongs to the user who opened it.
-                    guard try Self.currentUserID(conn) == state.scopeId else { throw LiveError.unauthorized }
-            """ : ""
-        let helper = scoped ? """
-
-
-                private static func currentUserID(_ conn: Connection) throws -> UUID {
-                    guard let id = conn.authenticatedUserID.flatMap(UUID.init(uuidString:)) else { throw LiveError.unauthorized }
-                    return id
-                }
+                    guard context.\(plural).owner == state.userID else { throw LiveError.unauthorized }
             """ : ""
         return """
         import Roost
@@ -44,7 +34,7 @@ enum LiveTemplates {
         struct \(pluralName)Live: LivePage {
             \(route)
 
-            struct State: Sendable {\(scoped ? "\n        let scopeId: UUID" : "")
+            struct State: Sendable {\(scoped ? "\n        let userID: UUID" : "")
                 var \(plural): [\(name)]
                 var form = FormValues([:])
             }
@@ -53,20 +43,20 @@ enum LiveTemplates {
                 \(mount)
             }
 
-            func handleEvent(_ event: LiveEvent, state: State, conn: Connection) async throws -> State {\(ownerCheck)
-                let context = try \(context)
+            func handleEvent(_ event: LiveEvent, state: State, conn: Connection) async throws -> State {
+                let context = \(scoped ? "try " : "")\(context)(conn)\(ownerCheck)
                 var next = state
                 switch event.name {
                 case "validate", "save":
                     let values = event.values.compactMapValues(\\.first)
                     do {
-                        let input = try FormValues(values).decode(as: Create\(name)Input.self)
+                        let changes = try FormValues(values).decode(\(context).permitted)
                         if event.name == "save" {
-                            _ = try await context.create\(name)(input\(scopeArgument))
-                            next.\(plural) = try await context.list\(pluralName)(\(listArgument))
+                            _ = try await context.create(changes)
+                            next.\(plural) = try await context.list()
                             next.form = FormValues([:])
                         } else {
-                            _ = try await input.validated()
+                            _ = try await \(context).validate(changes)
                             next.form = FormValues(values)
                         }
                     } catch let errors as ValidationErrors {
@@ -74,8 +64,8 @@ enum LiveTemplates {
                     }
                 case "delete":
                     guard let id = event.value("id").flatMap(UUID.init(uuidString:)) else { throw LiveError.invalidEvent }
-                    try await context.delete\(name)(id: id\(scopeArgument))
-                    next.\(plural) = try await context.list\(pluralName)(\(listArgument))
+                    try await context.delete(id)
+                    next.\(plural) = try await context.list()
                 default:
                     throw LiveError.invalidEvent
                 }
@@ -84,7 +74,7 @@ enum LiveTemplates {
 
             func render(_ state: State) -> ESWLiveRender {
                 \(pluralName)LiveView(\(plural): state.\(plural), form: state.form).render()
-            }\(helper)
+            }
         }
         """
     }

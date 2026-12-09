@@ -83,77 +83,134 @@ enum GeneratorTemplates {
 
     // MARK: - Context (Phoenix-Style)
 
+    /// The `ResourceContext` that `@Resource` controllers, the JSON controller,
+    /// and the live page read and write records through.
     static func contextTemplate(name: String, pluralName: String, fields: [ParsedField], scopeKey: String? = nil) -> String {
         let editable = fields.filter { $0.isFormField }
-        let scopeParam = scopeKey == nil ? "" : ", scopeId: UUID"
-        let scopeArg = scopeKey == nil ? "" : ", scopeId: scopeId"
-        let scopeFilter = scopeKey.map { "\n            .where({ $0.\(toCamelCase($0)) == scopeId })" } ?? ""
-        let scopeAssign = scopeKey.map { "\n        record.\(toCamelCase($0)) = scopeId" } ?? ""
-        let updateFields = editable.map { "            \"\($0.swiftName)\": input.\($0.swiftName) as any Sendable," }.joined(separator: "\n")
+        let permitted = editable.map { "\\.\($0.swiftName)" }.joined(separator: ", ")
         let rules = editable.filter { !$0.isOptional && !$0.isArray && ($0.type == .string || $0.type == .text) }
-            .map { "            .required(\"\($0.swiftName)\") { $0.\($0.swiftName) }," }.joined(separator: "\n")
+            .map { "            .required(\\.\($0.swiftName))," }.joined(separator: "\n")
+        let validate = """
+            /// Checks the changes before they are saved. The live page's "validate" event uses it too.
+            static func validate(_ changes: Changes<\(name)>) async throws -> Changes<\(name)> {
+                try await changes.validated(using: [
+        \(rules)
+                ])
+            }
+        """
+        let records = toLowerFirst(pluralName)
+        guard let scopeKey else {
+            return """
+            import Roost
+
+            /// The \(records). Controllers and live pages read and write them here,
+            /// and tests pass a transaction repository.
+            struct \(pluralName)Context: ResourceContext {
+                static let permitted = Permitted<\(name)>(\(permitted))
+                let repo: any Repo
+
+                init(repo: any Repo) { self.repo = repo }
+                init(_ conn: Connection) { self.init(repo: conn.repo()) }
+
+                func list() async throws -> [\(name)] {
+                    try await repo.query(\(name).self).orderBy(\\.createdAt, .asc).all()
+                }
+
+                func get(_ id: UUID) async throws -> \(name) {
+                    guard let record = try await repo.get(\(name).self, id: id) else {
+                        throw NexusHTTPError(.notFound, message: "\(name) not found")
+                    }
+                    return record
+                }
+
+                func create(_ changes: Changes<\(name)>) async throws -> \(name) {
+                    var record = \(name)()
+                    try await Self.validate(changes).apply(to: &record)
+                    return try await repo.insert(record)
+                }
+
+                func update(_ id: UUID, with changes: Changes<\(name)>) async throws -> \(name) {
+                    _ = try await get(id)
+                    return try await repo.update(\(name).self, id: id, Self.validate(changes))
+                }
+
+                func delete(_ id: UUID) async throws {
+                    _ = try await get(id)
+                    try await repo.delete(\(name).self, id: id)
+                }
+
+            \(validate)
+            }
+            """
+        }
+        let ownerField = toCamelCase(scopeKey)
+        let isUser = scopeKey == "user_id"
+        let owner = isUser ? "userID" : ownerField
+        // Only the signed-in user can be read from a request. Another owner,
+        // such as a team, is the app's to find.
+        let conformance = isUser ? "ResourceContext" : "Sendable"
+        let doc = isUser ? """
+            /// The signed-in user's \(records). Every query and write goes through
+            /// `\(records)`, which only reaches the user's own rows, including in tests
+            /// that pass a transaction repository.
+            """ : """
+            /// One owner's \(records). Every query and write goes through `\(records)`,
+            /// which only reaches the owner's rows. To serve it with `@Resource`, add
+            /// `init(_ conn: Connection)`, which finds the request's owner, and
+            /// conform to `ResourceContext`.
+            """
+        let connInit = isUser ? """
+
+
+                /// A request without a signed-in user is a 401.
+                init(_ conn: Connection) throws {
+                    guard let userID = conn.authenticatedUserID.flatMap(UUID.init(uuidString:)) else {
+                        throw NexusHTTPError(.unauthorized, message: "Authentication required")
+                    }
+                    self.init(repo: conn.repo(), userID: userID)
+                }
+            """ : ""
         return """
         import Roost
 
-        /// Domain operations depend on a repository, including a transaction repository in tests.
-        struct \(pluralName)Context: Sendable {
-            let repo: any Repo
+        \(doc)
+        struct \(pluralName)Context: \(conformance) {
+            static let permitted = Permitted<\(name)>(\(permitted))
+            let \(records): ScopedRepo<\(name), UUID>
 
-            func list\(pluralName)(\(scopeKey == nil ? "" : "scopeId: UUID")) async throws -> [\(name)] {
-                try await repo.query(\(name).self)\(scopeFilter)
-                    .orderBy(\\.createdAt, .asc).all()
+            init(repo: any Repo, \(owner): UUID) {
+                \(records) = repo.scoped(\\\(name).\(ownerField), to: \(owner))
+            }\(connInit)
+
+            func list() async throws -> [\(name)] {
+                try await \(records).query().orderBy(\\.createdAt, .asc).all()
             }
 
-            func get\(name)(id: UUID\(scopeParam)) async throws -> \(name) {
-                guard let record = try await repo.query(\(name).self)
-                    .where({ $0.id == id })\(scopeFilter)
-                    .first() else {
-                    throw NexusHTTPError(.notFound, message: "\(name) not found")
-                }
-                return record
+            func get(_ id: UUID) async throws -> \(name) {
+                try await \(records).get(id)
             }
 
-            func create\(name)(_ input: Create\(name)Input\(scopeParam)) async throws -> \(name) {
-                let input = try await input.validated()
-                var record = \(name)()\(scopeAssign)
-        \(buildAssignLines(fields: editable, modelVar: "record", sourceVar: "input"))
-                return try await repo.insert(record)
+            func create(_ changes: Changes<\(name)>) async throws -> \(name) {
+                try await \(records).insert(Self.validate(changes))
             }
 
-            func update\(name)(id: UUID, with input: Create\(name)Input\(scopeParam)) async throws -> \(name) {
-                _ = try await get\(name)(id: id\(scopeArg))
-                let input = try await input.validated()
-                return try await repo.update(\(name).self, id: id, changes: [
-        \(updateFields)
-                    "updatedAt": Date(),
-                ])
+            func update(_ id: UUID, with changes: Changes<\(name)>) async throws -> \(name) {
+                try await \(records).update(id, Self.validate(changes))
             }
 
-            func delete\(name)(id: UUID\(scopeParam)) async throws {
-                _ = try await get\(name)(id: id\(scopeArg))
-                try await repo.delete(\(name).self, id: id)
+            func delete(_ id: UUID) async throws {
+                try await \(records).delete(id)
             }
-        }
 
-        struct Create\(name)Input: Codable, Sendable {
-        \(buildInputProps(fields: editable))
-
-            func validated() async throws -> Self {
-                var changeset = Changeset(data: self)
-                await changeset.validate(using: [
-        \(rules)
-                ])
-                return try changeset.requireValid()
-            }
+        \(validate)
         }
         """
     }
 
     // MARK: - Controllers
 
-    static func jsonController(name: String, pluralName: String, fields: [ParsedField], scopeKey: String? = nil) -> String {
-        let scope = ControllerScope(scopeKey, requireAuth: false)
-        let context = "\(pluralName)Context(repo: conn.repo())"
+    static func jsonController(name: String, pluralName: String) -> String {
+        let context = "\(pluralName)Context"
         return """
         import Roost
 
@@ -168,120 +225,119 @@ enum GeneratorTemplates {
                 }
             }
 
-            static func index(_ conn: Connection) async throws -> Connection {\(scope.load)
-                return try conn.json(value: await \(context).list\(pluralName)(\(scope.listArgument)))
+            static func index(_ conn: Connection) async throws -> Connection {
+                try conn.json(value: await \(context)(conn).list())
             }
 
-            static func show(_ conn: Connection) async throws -> Connection {\(scope.load)
+            static func show(_ conn: Connection) async throws -> Connection {
                 let id: UUID = try conn.requireParam("id")
-                return try conn.json(value: await \(context).get\(name)(id: id\(scope.argument)))
+                return try conn.json(value: await \(context)(conn).get(id))
             }
 
-            static func create(_ conn: Connection) async throws -> Connection {\(scope.load)
+            static func create(_ conn: Connection) async throws -> Connection {
                 do {
-                    let input = try conn.permit(Create\(name)Input.self)
-                    return try conn.json(status: .created, value: await \(context).create\(name)(input\(scope.argument)))
+                    return try conn.json(status: .created, value: await \(context)(conn).create(conn.permit(\(context).permitted)))
                 } catch let errors as ValidationErrors {
                     return try conn.json(status: .unprocessableContent, value: errors)
                 }
             }
 
-            static func update(_ conn: Connection) async throws -> Connection {\(scope.load)
+            static func update(_ conn: Connection) async throws -> Connection {
                 let id: UUID = try conn.requireParam("id")
                 do {
-                    let input = try conn.permit(Create\(name)Input.self)
-                    return try conn.json(value: await \(context).update\(name)(id: id, with: input\(scope.argument)))
+                    return try conn.json(value: await \(context)(conn).update(id, with: conn.permit(\(context).permitted)))
                 } catch let errors as ValidationErrors {
                     return try conn.json(status: .unprocessableContent, value: errors)
                 }
             }
 
-            static func delete(_ conn: Connection) async throws -> Connection {\(scope.load)
+            static func delete(_ conn: Connection) async throws -> Connection {
                 let id: UUID = try conn.requireParam("id")
-                try await \(context).delete\(name)(id: id\(scope.argument))
+                try await \(context)(conn).delete(id)
                 return try conn.json(value: ["deleted": true])
-            }\(scope.helper)
+            }
         }
         """
     }
 
-    static func htmlController(name: String, pluralName: String, fields: [ParsedField], scopeKey: String? = nil, liveIndex: Bool = false) -> String {
+    /// A `@Resource` controller. Each action is written out as the convention
+    /// would run it, so the developer can read and change it; `bare` leaves
+    /// them all to the conventions. A live index is always written, because it
+    /// renders the live page instead of the index view.
+    static func htmlController(name: String, pluralName: String, scopeKey: String? = nil, liveIndex: Bool = false, bare: Bool = false) -> String {
         let singular = toLowerFirst(name)
         let plural = toLowerFirst(pluralName)
-        let scope = ControllerScope(scopeKey, requireAuth: true)
-        let context = "\(pluralName)Context(repo: conn.repo())"
+        let human = humanize(name)
+        let plugs = scopeKey == nil ? [] : [
+            "    // Every action needs a signed-in user, whose ID scopes the context's queries.",
+            "    static let plugs: [ActionPlug<Action>] = [.plug(requireAuth())]",
+        ]
         // A live index loads its records in the live page's mount.
         let index = liveIndex ? """
-            static func index(_ conn: Connection) async throws -> Connection {
-                    try await \(pluralName)Live.route.render(conn, title: "\(pluralName)")
+                func index() async throws -> Connection {
+                    try await \(pluralName)Live.route.render(conn, title: "\(humanize(pluralName))")
                 }
             """ : """
-            static func index(_ conn: Connection) async throws -> Connection {\(scope.load)
-                    let \(plural) = try await \(context).list\(pluralName)(\(scope.listArgument))
-                    return try conn.render(\(pluralName)IndexView(\(plural): \(plural)), title: "\(pluralName)")
+                func index() async throws -> Connection {
+                    try await conn.render(\(pluralName)IndexView(\(plural): context.list()), title: "\(humanize(pluralName))")
                 }
             """
+        let actions = bare ? (liveIndex ? [index] : []) : [index, """
+                func new() throws -> Connection {
+                    try conn.render(\(name)NewView(), title: "New \(human)")
+                }
+            """, """
+                func create() async throws -> Connection {
+                    do {
+                        let \(singular) = try await context.create(conn.permit(Context.permitted))
+                        return conn.putFlash(.info, "\(human) created").redirect(to: "/\(plural)/\\(\(singular).id)")
+                    } catch let errors as ValidationErrors {
+                        return try conn.render(\(name)NewView(values: conn.bodyParams, errors: errors), title: "New \(human)", status: .unprocessableContent)
+                    }
+                }
+            """, """
+                func show() async throws -> Connection {
+                    try await conn.render(\(name)ShowView(\(singular): context.get(id)), title: "\(human)")
+                }
+            """, """
+                func edit() async throws -> Connection {
+                    try await conn.render(\(name)EditView(\(singular): context.get(id)), title: "Edit \(human)")
+                }
+            """, """
+                func update() async throws -> Connection {
+                    let context = try await self.context
+                    do {
+                        let \(singular) = try await context.update(id, with: conn.permit(Context.permitted))
+                        return conn.putFlash(.info, "\(human) updated").redirect(to: "/\(plural)/\\(\(singular).id)")
+                    } catch let errors as ValidationErrors {
+                        let \(singular) = try await context.get(id)
+                        return try conn.render(\(name)EditView(\(singular): \(singular), values: conn.bodyParams, errors: errors), title: "Edit \(human)", status: .unprocessableContent)
+                    }
+                }
+            """, """
+                func delete() async throws -> Connection {
+                    try await context.delete(id)
+                    return conn.putFlash(.info, "\(human) deleted").redirect(to: "/\(plural)")
+                }
+            """]
+        let doc = bare ? """
+            /// The \(plural) pages. `@Resource` writes the REST actions by convention,
+            /// through `\(pluralName)Context` and the views beside the templates. Declare
+            /// a method of the same name to replace one.
+            """ : """
+            /// The \(plural) pages. Each action is written as `@Resource`'s convention
+            /// would run it, through `\(pluralName)Context` and the views beside the
+            /// templates. Change a method to replace the convention, or delete it to
+            /// go back to the convention.
+            """
+        let body = [plugs.joined(separator: "\n")].filter { !$0.isEmpty } + actions
         return """
         import Roost
 
-        struct \(name)Controller: Controller {
-            enum Action: String, ControllerAction {
-                case index, new, create, show, edit, update, delete
-            }\(scope.plugs)
+        \(doc)
+        @Resource
+        struct \(name)Controller {\(body.isEmpty ? "" : "\n" + body.joined(separator: "\n\n") + "\n")}
 
-            static func action(_ action: Action) -> Plug {
-                switch action {
-        \(actionCases(["index", "new", "create", "show", "edit", "update", "delete"]))
-                }
-            }
-
-            \(index)
-
-            static func new(_ conn: Connection) async throws -> Connection {
-                try conn.render(\(name)NewView(), title: "New \(name)")
-            }
-
-            static func create(_ conn: Connection) async throws -> Connection {\(scope.load)
-                do {
-                    let input = try conn.permit(Create\(name)Input.self)
-                    let created = try await \(context).create\(name)(input\(scope.argument))
-                    return conn.putFlash(.info, "\(name) created").redirect(to: "/\(plural)/\\(created.id)")
-                } catch let errors as ValidationErrors {
-                    return try conn.render(\(name)NewView(values: conn.bodyParams, errors: errors), title: "New \(name)", status: .unprocessableContent)
-                }
-            }
-
-            static func show(_ conn: Connection) async throws -> Connection {\(scope.load)
-                let id: UUID = try conn.requireParam("id")
-                let \(singular) = try await \(context).get\(name)(id: id\(scope.argument))
-                return try conn.render(\(name)ShowView(\(singular): \(singular)), title: "\(name)")
-            }
-
-            static func edit(_ conn: Connection) async throws -> Connection {\(scope.load)
-                let id: UUID = try conn.requireParam("id")
-                let \(singular) = try await \(context).get\(name)(id: id\(scope.argument))
-                return try conn.render(\(name)EditView(\(singular): \(singular)), title: "Edit \(name)")
-            }
-
-            static func update(_ conn: Connection) async throws -> Connection {\(scope.load)
-                let context = \(context)
-                let id: UUID = try conn.requireParam("id")
-                let \(singular) = try await context.get\(name)(id: id\(scope.argument))
-                do {
-                    let input = try conn.permit(Create\(name)Input.self)
-                    _ = try await context.update\(name)(id: id, with: input\(scope.argument))
-                    return conn.putFlash(.info, "\(name) updated").redirect(to: "/\(plural)/\\(id)")
-                } catch let errors as ValidationErrors {
-                    return try conn.render(\(name)EditView(\(singular): \(singular), values: conn.bodyParams, errors: errors), title: "Edit \(name)", status: .unprocessableContent)
-                }
-            }
-
-            static func delete(_ conn: Connection) async throws -> Connection {\(scope.load)
-                let id: UUID = try conn.requireParam("id")
-                try await \(context).delete\(name)(id: id\(scope.argument))
-                return conn.putFlash(.info, "\(name) deleted").redirect(to: "/\(plural)")
-            }\(scope.helper)
-        }
         """
     }
 
@@ -297,34 +353,6 @@ enum GeneratorTemplates {
     /// The exhaustive `switch` cases mapping each action to its function.
     private static func actionCases(_ actions: [String]) -> String {
         actions.map { "        case .\($0): \($0)" }.joined(separator: "\n")
-    }
-
-    /// What a controller adds when records belong to the signed-in user.
-    private struct ControllerScope {
-        var plugs = ""
-        var load = ""
-        var argument = ""
-        var listArgument = ""
-        var helper = ""
-
-        init(_ key: String?, requireAuth: Bool) {
-            guard key != nil else { return }
-            if requireAuth {
-                plugs = "\n\n    // Every action needs a signed-in user, whose ID scopes the context's queries.\n"
-                    + "    static let plugs: [ActionPlug<Action>] = [.plug(requireAuth())]"
-            }
-            load = "\n        let scopeId = try currentUserID(conn)"
-            argument = ", scopeId: scopeId"
-            listArgument = "scopeId: scopeId"
-            helper = "\n\n" + [
-                "    private static func currentUserID(_ conn: Connection) throws -> UUID {",
-                "        guard let id = conn.authenticatedUserID.flatMap(UUID.init(uuidString:)) else {",
-                "            throw NexusHTTPError(.unauthorized, message: \"Authentication required\")",
-                "        }",
-                "        return id",
-                "    }",
-            ].joined(separator: "\n")
-        }
     }
 
     private static func formValueExpression(field: ParsedField, model: String) -> String {
@@ -504,7 +532,7 @@ enum GeneratorTemplates {
 
     // MARK: - Filename Helpers
 
-    static func inputTests(appName: String, name: String, fields: [ParsedField]) -> String {
+    static func inputTests(appName: String, name: String, pluralName: String, fields: [ParsedField]) -> String {
         let values = fields.filter { $0.isFormField }.map { field -> String in
             let value: String
             if field.isArray { value = "[]" }
@@ -528,8 +556,8 @@ enum GeneratorTemplates {
 
         @Test("\(name) accepts valid form input")
         func \(toLowerFirst(name))ValidForm() async throws {
-            let input = try FormValues([\(values.isEmpty ? ":" : values)]).decode(as: Create\(name)Input.self)
-            _ = try await input.validated()
+            let changes = try FormValues([\(values.isEmpty ? ":" : values)]).decode(\(pluralName)Context.permitted)
+            _ = try await \(pluralName)Context.validate(changes)
         }
         """
     }
@@ -550,20 +578,6 @@ enum GeneratorTemplates {
     }
 
     // MARK: - Private Helpers
-
-    /// Generates `modelVar.field = sourceVar.field` assignment lines for template code.
-    private static func buildAssignLines(fields: [ParsedField], modelVar: String, sourceVar: String = "input") -> String {
-        fields.map { field in
-            "        \(modelVar).\(field.swiftName) = \(sourceVar).\(field.swiftName)"
-        }.joined(separator: "\n")
-    }
-
-    /// Generates `let fieldName: Type` property declarations for input structs.
-    private static func buildInputProps(fields: [ParsedField]) -> String {
-        fields.map { field in
-            "    let \(field.swiftName): \(field.swiftType)"
-        }.joined(separator: "\n")
-    }
 
     /// Generates an HTML form input. When `modelVar` is non-nil, pre-populates with existing values.
     private static func buildFormInput(for field: ParsedField, modelVar: String?) -> String {

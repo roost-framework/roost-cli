@@ -34,7 +34,7 @@ func transactionIsolation() async throws {
             let saved = try await app.post("/todos", form: ["title": "In transaction", "_csrf_token": "test-csrf"],
                 headers: ["Cookie": "\(defaultSessionCookie)=\(cookie)"])
             #expect(saved.status == .seeOther)
-            let rows = try await TodosContext(repo: transaction).listTodos(scopeId: user.id)
+            let rows = try await TodosContext(repo: transaction, userID: user.id).list()
             #expect(rows.count == 1)
             #expect(rows.first?.title == "In transaction")
         }

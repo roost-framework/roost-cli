@@ -26,12 +26,18 @@ struct GenResource: AsyncParsableCommand {
     @Option(name: .long, help: "Scope foreign key column (e.g. user_id)")
     var scope: String?
 
+    @Flag(name: .long, help: "Leave the HTML controller's actions to @Resource's conventions instead of writing them out")
+    var bare = false
+
     /// Set by `roost gen live`: the index is a live page instead of a template.
     var live = false
 
     func run() async throws {
         guard [json, both, modelOnly].filter({ $0 }).count <= 1 else {
             throw ValidationError("Choose one of --json, --both or --model-only.")
+        }
+        guard !bare || !(json || modelOnly) else {
+            throw ValidationError("--bare applies to the HTML controller; drop --json and --model-only.")
         }
         let context = try resolveProject()
         if live, let resolved = ProjectDiscovery.resolvedFrameworkVersion(root: context.root),
@@ -56,7 +62,7 @@ struct GenResource: AsyncParsableCommand {
             ("\(source)/Models/\(name).swift", GeneratorTemplates.model(name: name, tableName: table, fields: parsedFields, scopeKey: scope)),
             ("\(source)/Contexts/\(plural)Context.swift", GeneratorTemplates.contextTemplate(name: name, pluralName: plural, fields: parsedFields, scopeKey: scope)),
             ("Sources/Migrations/\(migration)", GeneratorTemplates.migration(tableName: table, fields: parsedFields, scopeKey: scope)),
-            ("Tests/\(context.appName)Tests/\(name)InputTests.swift", GeneratorTemplates.inputTests(appName: context.appName, name: name, fields: parsedFields)),
+            ("Tests/\(context.appName)Tests/\(name)InputTests.swift", GeneratorTemplates.inputTests(appName: context.appName, name: name, pluralName: plural, fields: parsedFields)),
         ]
         var registrations: [String] = []
         var services: [String] = []
@@ -65,7 +71,7 @@ struct GenResource: AsyncParsableCommand {
                 guard FileManager.default.fileExists(atPath: "\(context.root)/\(source)/Views/layout.esw") else {
                     throw ValidationError("HTML resources require ESW and Views/layout.esw. Use --json for an API-only app.")
                 }
-                files.append(("\(source)/Controllers/\(name)Controller.swift", GeneratorTemplates.htmlController(name: name, pluralName: plural, fields: parsedFields, scopeKey: scope, liveIndex: live)))
+                files.append(("\(source)/Controllers/\(name)Controller.swift", GeneratorTemplates.htmlController(name: name, pluralName: plural, scopeKey: scope, liveIndex: live, bare: bare)))
                 files += [
                     ("\(source)/Views/\(table)/show.esw", GeneratorTemplates.showTemplate(name: name, fields: parsedFields)),
                     ("\(source)/Views/\(table)/new.esw", GeneratorTemplates.newTemplate(name: name, fields: parsedFields)),
@@ -88,7 +94,7 @@ struct GenResource: AsyncParsableCommand {
                 registrations.append(GeneratorTemplates.htmlRegistration(name: name, pluralName: plural))
             }
             if json || both {
-                files.append(("\(source)/Controllers/\(name)APIController.swift", GeneratorTemplates.jsonController(name: name, pluralName: plural, fields: parsedFields, scopeKey: scope)))
+                files.append(("\(source)/Controllers/\(name)APIController.swift", GeneratorTemplates.jsonController(name: name, pluralName: plural)))
                 registrations.append(GeneratorTemplates.jsonRegistration(name: name, pluralName: plural))
             }
         }

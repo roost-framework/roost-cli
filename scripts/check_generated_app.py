@@ -166,6 +166,13 @@ def check_http(base):
     note_token = alice.csrf("/notes/new")
     _, note_headers = alice.request("/notes", form={"body": "Second resource", "_csrf_token": note_token}, status=303)
     alice.request(note_headers["Location"])
+    # A bare @Resource controller with an irregular plural runs on the framework's conventions.
+    category_token = alice.csrf("/categories/new")
+    alice.request("/categories", form={"name": "", "_csrf_token": category_token}, status=422)
+    _, category_headers = alice.request("/categories", form={"name": "Reading", "_csrf_token": category_token}, status=303)
+    shown, _ = alice.request(category_headers["Location"])
+    assert "Reading" in shown and "Category created" in shown
+    assert "Reading" in alice.request("/categories")[0]
     bob.register("bob@example.test")
     check_live(alice, bob, "/tasks", "task", "title")
     bob_token = bob.csrf("/todos/new")
@@ -199,6 +206,8 @@ def prepare(cli, workspace):
     run([cli, "gen", "auth"], cwd=app)
     run([cli, "gen", "resource", "Todo", "title:string", "done:bool", "--both", "--scope", "user_id"], cwd=app)
     run([cli, "gen", "resource", "Note", "body:text"], cwd=app)
+    # The names @Resource derives must match the generated ones, or this fails to compile.
+    run([cli, "gen", "resource", "Category", "name:string", "--bare"], cwd=app)
     run([cli, "gen", "live", "Task", "title:string", "--scope", "user_id"], cwd=app)
     model = app / "Sources/TodoWorkshop/Models/Todo.swift"
     before = model.read_bytes()
