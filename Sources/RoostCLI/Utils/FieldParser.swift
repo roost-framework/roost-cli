@@ -262,11 +262,12 @@ func toSnakeCase(_ input: String) -> String {
         .lowercased()
 }
 
-/// Simple English pluralization.
+/// The plural generated names use, such as `TodosIndexView` and the `todos` table.
+/// Keep it in step with `pluralize` in swift-roost's ControllerMacros.swift, which
+/// names the views and the context `@Resource` expects: both are tested against
+/// the same word list, in FieldParserTests and the framework's ControllerMacroTests.
 func pluralize(_ word: String) -> String {
     let lower = word.lowercased()
-
-    // Irregular plurals
     let irregulars: [String: String] = [
         "person": "people", "child": "children", "man": "men",
         "woman": "women", "mouse": "mice", "goose": "geese",
@@ -275,45 +276,48 @@ func pluralize(_ word: String) -> String {
         "ox": "oxen", "quiz": "quizzes", "status": "statuses",
     ]
     if let irregular = irregulars[lower] {
-        // Preserve original casing of first char
-        if word.first?.isUppercase == true {
-            return irregular.prefix(1).uppercased() + irregular.dropFirst()
-        }
-        return irregular
+        return word.first?.isUppercase == true ? irregular.prefix(1).uppercased() + irregular.dropFirst() : irregular
     }
-
-    // Already-plural patterns — don't double-pluralize
-    let alreadyPlural = ["ies", "ves", "oes", "ses", "xes", "zes", "ches", "shes"]
-    for suffix in alreadyPlural {
-        if lower.hasSuffix(suffix) { return word }
+    if irregulars.values.contains(lower) { return word }
+    for suffix in ["ies", "ves", "oes", "ses", "xes", "zes", "ches", "shes"] where lower.hasSuffix(suffix) {
+        return word
     }
-
-    // Words ending in "s" that are already plural (heuristic: 4+ chars ending in
-    // a consonant + "s" that isn't "ss"/"us"/"is")
     if lower.hasSuffix("s") && !lower.hasSuffix("ss") && !lower.hasSuffix("us") && !lower.hasSuffix("is") && lower.count >= 4 {
         return word
     }
-
-    // Standard English rules
-    if lower.hasSuffix("ss") || lower.hasSuffix("sh") || lower.hasSuffix("ch") || lower.hasSuffix("x") || lower.hasSuffix("z") {
+    if lower.hasSuffix("ss") || lower.hasSuffix("us") || lower.hasSuffix("sh") || lower.hasSuffix("ch")
+        || lower.hasSuffix("x") || lower.hasSuffix("z")
+    {
         return word + "es"
     }
-    if lower.hasSuffix("us") {
-        return String(word.dropLast(2)) + "i"  // cactus → cacti
-    }
-    if lower.hasSuffix("is") {
-        return String(word.dropLast(2)) + "es"  // analysis → analyses
-    }
-    if lower.hasSuffix("y") && !lower.hasSuffix("ay") && !lower.hasSuffix("ey") && !lower.hasSuffix("oy") && !lower.hasSuffix("uy") {
+    if lower.hasSuffix("is") { return String(word.dropLast(2)) + "es" }
+    if lower.hasSuffix("y") && !["ay", "ey", "oy", "uy"].contains(where: lower.hasSuffix) {
         return String(word.dropLast()) + "ies"
     }
-    if lower.hasSuffix("f") {
-        return String(word.dropLast()) + "ves"  // leaf → leaves
-    }
-    if lower.hasSuffix("fe") {
-        return String(word.dropLast(2)) + "ves"  // knife → knives
-    }
+    if lower.hasSuffix("f") { return String(word.dropLast()) + "ves" }
+    if lower.hasSuffix("fe") { return String(word.dropLast(2)) + "ves" }
     return word + "s"
+}
+
+/// A type name as words, as Phoenix's `human_singular`: `ReadingList` reads
+/// "Reading list", and an acronym keeps its case, so `HTTPLog` reads "HTTP log".
+/// A copy of `humanize` in swift-roost's ControllerMacros.swift, so generated
+/// page titles and flash messages match the ones `@Resource` writes.
+func humanize(_ name: String) -> String {
+    var words: [String] = []
+    let characters = Array(name)
+    for (index, character) in characters.enumerated() {
+        let previous = index > 0 ? characters[index - 1] : nil
+        let next = index + 1 < characters.count ? characters[index + 1] : nil
+        let startsWord = character.isUppercase && previous.map {
+            $0.isLowercase || ($0.isUppercase && next?.isLowercase == true)
+        } == true
+        if words.isEmpty || startsWord { words.append("") }
+        words[words.count - 1].append(character)
+    }
+    return words.enumerated().map { index, word in
+        index == 0 || (word.count > 1 && word == word.uppercased()) ? word : word.lowercased()
+    }.joined(separator: " ")
 }
 
 /// Converts "DonutShop" to "donut_shop".
