@@ -63,9 +63,12 @@ moves to the next free port when 8080 is taken.
 `roost gen resource` writes a model, a context, a migration, ESW views, and
 controllers: `TodoController` for HTML and `TodoAPIController` for JSON. It
 registers them in `App.swift` as `resources("/todos", TodoController.self)`.
-Actions decode input with `conn.permit`, so only the input type's fields can be
-set. `roost gen auth` writes `RegistrationController` and `SessionController`,
-routed from `Routes/AuthRoutes.swift`.
+Actions decode input with `conn.permit(TodosContext.permitted)`, so only the
+fields the context declares in `permitted` can be set. `roost gen auth` writes `RegistrationController`, `SessionController` and
+`ResetPasswordController`, routed from `Routes/AuthRoutes.swift`. The password
+reset mails a link through `conn.mailer`, from the sender written in
+`Notifiers/UserNotifier.swift`; in production, set `ROOST_URL` so the link
+names the app's public address.
 
 `roost gen live Task title:string --scope user_id` writes the same HTML resource,
 but its index is a live page, like `mix phx.gen.live`: the list, a create form
