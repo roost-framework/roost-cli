@@ -1,5 +1,20 @@
 # Changelog
 
+## Unreleased
+
+`roost build` and `roost server` show a failed build as its errors.
+
+- `roost build` and `roost server` read what `swift build` prints and show the
+  compiler's diagnostics alone: each error with its file, line and code
+  excerpt, then the warnings in the app's own code, then a count such as
+  `2 errors, 1 warning`. Paths are relative to the app. SwiftPM's progress,
+  the compiler command lines it prints after a failure, and warnings from
+  dependencies are left out. `--verbose` hands the terminal back to
+  `swift build`, which prints all of it. A failure without a compiler
+  diagnostic, such as a linker error, shows the end of the output.
+- The `[roost]` lines of `roost server` use the colours of the other commands:
+  the prefix in orange, a failed build in red and a finished one in green.
+
 ## 3.2.0 — 2026-12-10
 
 `roost migrate` draws each migration as it runs. Generated apps move to

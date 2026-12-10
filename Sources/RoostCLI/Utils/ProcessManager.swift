@@ -42,7 +42,7 @@ final class ProcessManager: @unchecked Sendable {
             try process.run()
             serverProcess = process
         } catch {
-            print("[roost] Failed to start server: \(error.localizedDescription)")
+            RoostUI.log("Failed to start server: \(error.localizedDescription)", .danger)
         }
     }
 
@@ -84,7 +84,7 @@ final class ProcessManager: @unchecked Sendable {
             try process.run()
             tailwindProcess = process
         } catch {
-            print("[roost] Failed to start Tailwind: \(error.localizedDescription)")
+            RoostUI.log("Failed to start Tailwind: \(error.localizedDescription)", .danger)
         }
     }
 

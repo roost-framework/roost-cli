@@ -15,6 +15,9 @@ struct Build: AsyncParsableCommand {
     @Option(name: .long, help: "Port to run the server on (watch mode only)")
     var port: Int?
 
+    @Flag(name: .long, help: "Show everything swift build prints, not only the errors and warnings in your code")
+    var verbose: Bool = false
+
     func run() async throws {
         let cwd = ProjectDiscovery.findRoot() ?? FileManager.default.currentDirectoryPath
 
@@ -58,23 +61,13 @@ struct Build: AsyncParsableCommand {
         // Run swift build
         RoostUI.noora.info(.alert("Running \(.command("swift build"))..."))
 
-        let buildProcess = Process()
-        buildProcess.executableURL = URL(fileURLWithPath: "/usr/bin/env")
-        buildProcess.arguments = ["swift", "build"]
-        buildProcess.currentDirectoryURL = URL(fileURLWithPath: cwd)
-
-        try buildProcess.run()
-        buildProcess.waitUntilExit()
-
-        guard buildProcess.terminationStatus == 0 else {
-            RoostUI.noora.error(.alert(
-                "swift build failed.",
-                takeaways: ["Check the compiler output above for errors."]
-            ))
+        let build = SwiftBuild.run(in: cwd, verbose: verbose)
+        guard build.succeeded else {
+            RoostUI.noora.error(.alert("Build failed\(build.count.map { ": \($0)" } ?? "")"))
             throw ExitCode.failure
         }
 
-        RoostUI.noora.success(.alert("Build succeeded"))
+        RoostUI.noora.success(.alert("Build succeeded\(build.count.map { " with \($0)" } ?? "")"))
     }
 
     // MARK: - Watch Mode
@@ -96,7 +89,7 @@ struct Build: AsyncParsableCommand {
         let explicitPort = self.port ?? ProcessInfo.processInfo.environment["ROOST_PORT"].flatMap(Int.init)
         let port = explicitPort ?? Self.freePort(from: 8080)
         if port != explicitPort ?? 8080 {
-            print("[roost] Port 8080 is in use; using \(port).")
+            RoostUI.log("Port 8080 is in use; using \(port).", .warning)
         }
 
         // Handle Ctrl+C cleanly via DispatchSource
@@ -104,20 +97,20 @@ struct Build: AsyncParsableCommand {
         let sigintSource = DispatchSource.makeSignalSource(signal: SIGINT, queue: .main)
         sigintSource.setEventHandler {
             print("")
-            print("[roost] Shutting down...")
+            RoostUI.log("Shutting down...")
             processManager.stopAll()
             Foundation.exit(0)
         }
         sigintSource.resume()
 
         // Initial build
-        print("[roost] Building...")
+        RoostUI.log("Building...")
         let startTime = CFAbsoluteTimeGetCurrent()
-        let success = runBuildSync(cwd: cwd)
+        let build = runBuildSync(cwd: cwd)
         let duration = CFAbsoluteTimeGetCurrent() - startTime
 
-        if success {
-            print("[roost] Build complete. (\(String(format: "%.1f", duration))s)")
+        if build.succeeded {
+            RoostUI.log(Self.completion(build, seconds: duration), .success)
 
             // Start Tailwind watch if configured
             if let tailwindBinary = Self.tailwindBinary(in: cwd) {
@@ -126,14 +119,14 @@ struct Build: AsyncParsableCommand {
 
             // Start server
             processManager.startServer(binary: binaryPath, port: port, cwd: root)
-            print("[roost] Server started on http://127.0.0.1:\(port)")
+            RoostUI.log("Server started on http://127.0.0.1:\(port)")
         } else {
-            print("[roost] Build failed. Watching for changes to retry...")
+            RoostUI.log("\(Self.failure(build)) Watching for changes to retry...", .danger)
         }
 
         // Watch for changes
         let sourcesDir = (cwd as NSString).appendingPathComponent("Sources")
-        print("[roost] Watching for changes...")
+        RoostUI.log("Watching for changes...")
 
         let watcher = FileWatcher(
             paths: [sourcesDir],
@@ -142,26 +135,38 @@ struct Build: AsyncParsableCommand {
         ) { changedFiles in
             for file in changedFiles {
                 let relative = file.replacingOccurrences(of: cwd + "/", with: "")
-                print("[roost] Changed: \(relative)")
+                RoostUI.log("Changed: \(relative)")
             }
 
-            print("[roost] Rebuilding...")
+            RoostUI.log("Rebuilding...")
             let rebuildStart = CFAbsoluteTimeGetCurrent()
 
-            let rebuildSuccess = self.runBuildSync(cwd: cwd)
+            let rebuild = self.runBuildSync(cwd: cwd)
             let rebuildDuration = CFAbsoluteTimeGetCurrent() - rebuildStart
 
-            if rebuildSuccess {
-                print("[roost] Build complete. (\(String(format: "%.1f", rebuildDuration))s)")
+            if rebuild.succeeded {
+                RoostUI.log(Self.completion(rebuild, seconds: rebuildDuration), .success)
                 processManager.stopServer()
                 processManager.startServer(binary: binaryPath, port: port, cwd: root)
-                print("[roost] Server restarted.")
+                RoostUI.log("Server restarted.")
             } else {
-                print("[roost] Build failed. The previous server is still running. Fix the error and save to retry.")
+                RoostUI.log(
+                    "\(Self.failure(rebuild)) The previous server is still running. Fix the error and save to retry.",
+                    .danger)
             }
         }
 
         watcher.start() // Blocks until process exits
+    }
+
+    /// `Build complete with 1 warning. (4.2s)`
+    private static func completion(_ build: SwiftBuild.Outcome, seconds: Double) -> String {
+        "Build complete\(build.count.map { " with \($0)" } ?? ""). (\(String(format: "%.1f", seconds))s)"
+    }
+
+    /// `Build failed: 2 errors, 1 warning.`
+    private static func failure(_ build: SwiftBuild.Outcome) -> String {
+        "Build failed\(build.count.map { ": \($0)" } ?? "")."
     }
 
     // MARK: - Port
@@ -184,14 +189,14 @@ struct Build: AsyncParsableCommand {
         guard FileManager.default.fileExists(atPath: binary),
               let css = try? String(contentsOfFile: input, encoding: .utf8) else { return nil }
         if css.contains("@tailwind base") {
-            print("[roost] Public/css/input.css uses Tailwind v3 directives, which Tailwind v4 ignores. Replace them with: @import \"tailwindcss\";")
+            RoostUI.log("Public/css/input.css uses Tailwind v3 directives, which Tailwind v4 ignores. Replace them with: @import \"tailwindcss\";", .warning)
         }
         return binary
     }
 
     // MARK: - Synchronous Build Helper
 
-    private func runBuildSync(cwd: String) -> Bool {
+    private func runBuildSync(cwd: String) -> SwiftBuild.Outcome {
         // Tailwind compilation if configured
         if let tailwindBinary = Self.tailwindBinary(in: cwd) {
             let tw = Process()
@@ -201,23 +206,12 @@ struct Build: AsyncParsableCommand {
             do {
                 try tw.run()
                 tw.waitUntilExit()
-                if tw.terminationStatus != 0 { return false }
+                if tw.terminationStatus != 0 { return SwiftBuild.Outcome(succeeded: false) }
             } catch {
-                return false
+                return SwiftBuild.Outcome(succeeded: false)
             }
         }
 
-        // Swift build
-        let build = Process()
-        build.executableURL = URL(fileURLWithPath: "/usr/bin/env")
-        build.arguments = ["swift", "build"]
-        build.currentDirectoryURL = URL(fileURLWithPath: cwd)
-        do {
-            try build.run()
-            build.waitUntilExit()
-            return build.terminationStatus == 0
-        } catch {
-            return false
-        }
+        return SwiftBuild.run(in: cwd, verbose: verbose)
     }
 }

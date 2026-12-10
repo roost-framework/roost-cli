@@ -1,6 +1,14 @@
 import Foundation
 @preconcurrency import Noora
 
+/// What a piece of terminal text means, which decides its colour.
+enum Tone: Sendable {
+    case danger, warning, success, info, muted, brand
+}
+
+/// Colours text for a tone. The identity leaves output without escape sequences.
+typealias Paint = @Sendable (Tone, String) -> String
+
 enum RoostUI {
     static let theme = Theme(
         primary: "F97316",
@@ -31,4 +39,26 @@ enum RoostUI {
                            signalBehavior: .none),
         standardPipelines: StandardPipelines(output: StandardErrorPipeline())
     )
+
+    /// Colours `text` with the theme, or returns it unchanged when standard output has no colours.
+    ///
+    /// It formats with ``child``, which leaves signal handling alone: `roost server` handles
+    /// Ctrl+C itself to stop the app, and ``noora`` would replace that handler when first used.
+    static let paint: Paint = { tone, text in
+        let styled: TerminalText =
+            switch tone {
+            case .danger: "\(.danger(text))"
+            case .warning: "\(.accent(text))"
+            case .success: "\(.success(text))"
+            case .info: "\(.info(text))"
+            case .muted: "\(.muted(text))"
+            case .brand: "\(.primary(text))"
+            }
+        return child.format(styled)
+    }
+
+    /// Prints a line of `roost server`'s own, which its `[roost]` prefix sets apart from the app's output.
+    static func log(_ message: String, _ tone: Tone? = nil) {
+        print("\(paint(.brand, "[roost]")) \(tone.map { paint($0, message) } ?? message)")
+    }
 }

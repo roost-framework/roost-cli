@@ -10,10 +10,14 @@ struct Server: AsyncParsableCommand {
     @Option(name: .long, help: "Port to run on")
     var port: Int?
 
+    @Flag(name: .long, help: "Show everything swift build prints, not only the errors and warnings in your code")
+    var verbose: Bool = false
+
     func run() async throws {
         var build = Build()
         build.watch = true
         build.port = port
+        build.verbose = verbose
         try await build.run()
     }
 }

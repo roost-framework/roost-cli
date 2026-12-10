@@ -17,18 +17,18 @@ enum DevDatabase {
         guard FileManager.default.fileExists(atPath: ProjectDiscovery.migrationsDir(root: root)) else { return }
         let environment = ProcessInfo.processInfo.environment
         if let host = environment["DB_HOST"] {
-            print("[roost] DB_HOST is set; using the Postgres at \(host).")
+            RoostUI.log("DB_HOST is set; using the Postgres at \(host).")
             return
         }
         guard let runtime = environment["ROOST_CONTAINER_RUNTIME"] ?? installedRuntime() else {
-            print("[roost] Install Apple's container or Docker to run Postgres in a container. Using localhost:5432.")
+            RoostUI.log("Install Apple's container or Docker to run Postgres in a container. Using localhost:5432.")
             return
         }
 
         let name = containerName(appName)
         let port = hostPort(appName)
         if !postgresAnswers(on: port) {
-            print("[roost] Starting Postgres in \(name) (\(runtime))...")
+            RoostUI.log("Starting Postgres in \(name) (\(runtime))...")
             // The image download on first run can take a while.
             let started = try call(runtime, "start", name)
                 || call(runtime, "run", "-d", "--name", name, "-p", "127.0.0.1:\(port):5432",
@@ -64,7 +64,7 @@ enum DevDatabase {
         setenv("DB_PORT", String(port), 1)
         setenv("DB_USER", "postgres", 1)
         setenv("DB_PASSWORD", "postgres", 1)
-        print("[roost] Postgres: 127.0.0.1:\(port) (\(name), \(runtime))")
+        RoostUI.log("Postgres: 127.0.0.1:\(port) (\(name), \(runtime))")
     }
 
     static func containerName(_ appName: String) -> String {
