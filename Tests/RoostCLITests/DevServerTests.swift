@@ -35,6 +35,16 @@ struct DevServerTests {
         #expect(!DevDatabase.postgresAnswers(on: port))
     }
 
+    @Test("DATABASE_URL turns the container off for apps that read it")
+    func databaseURL() {
+        let url = ["DATABASE_URL": "postgres://db.example.com/app"]
+        #expect(DevDatabase.usesDatabaseURL(url, framework: "3.1.0"))
+        #expect(DevDatabase.usesDatabaseURL(url, framework: "3.2.4"))
+        #expect(DevDatabase.usesDatabaseURL(url, framework: nil))
+        #expect(!DevDatabase.usesDatabaseURL(url, framework: "3.0.0"))
+        #expect(!DevDatabase.usesDatabaseURL([:], framework: "3.1.0"))
+    }
+
     @Test("Each app keeps the same Postgres port across runs")
     func stablePostgresPort() {
         #expect(DevDatabase.hostPort("TodoApp") == DevDatabase.hostPort("todoapp"))

@@ -11,13 +11,18 @@ enum DevDatabase {
     /// Starts the app's Postgres container and points `DB_HOST`, `DB_PORT`, `DB_USER`,
     /// and `DB_PASSWORD` at it for this process and its children.
     ///
-    /// Apps without migrations get no container. An explicit `DB_HOST` means the
-    /// developer runs their own database, so it is left alone.
+    /// Apps without migrations get no container. An explicit `DB_HOST`, or a
+    /// `DATABASE_URL` the app reads, means the developer runs their own database,
+    /// so it is left alone.
     static func start(root: String, appName: String) throws {
         guard FileManager.default.fileExists(atPath: ProjectDiscovery.migrationsDir(root: root)) else { return }
         let environment = ProcessInfo.processInfo.environment
         if let host = environment["DB_HOST"] {
             RoostUI.log("DB_HOST is set; using the Postgres at \(host).")
+            return
+        }
+        if usesDatabaseURL(environment, framework: ProjectDiscovery.resolvedFrameworkVersion(root: root)) {
+            RoostUI.log("DATABASE_URL is set; using that database.")
             return
         }
         guard let runtime = environment["ROOST_CONTAINER_RUNTIME"] ?? installedRuntime() else {
@@ -65,6 +70,14 @@ enum DevDatabase {
         setenv("DB_USER", "postgres", 1)
         setenv("DB_PASSWORD", "postgres", 1)
         RoostUI.log("Postgres: 127.0.0.1:\(port) (\(name), \(runtime))")
+    }
+
+    /// Whether the app connects to `DATABASE_URL`: it is set, and the app is on swift-roost
+    /// 3.1.0 or later, the first release that reads it. `resolved` is the app's framework
+    /// version, or `nil` for a local checkout or an app that hasn't resolved its packages yet.
+    static func usesDatabaseURL(_ environment: [String: String], framework resolved: String?) -> Bool {
+        guard environment["DATABASE_URL"] != nil else { return false }
+        return resolved.map { !isVersion($0, olderThan: "3.1.0") } ?? true
     }
 
     static func containerName(_ appName: String) -> String {

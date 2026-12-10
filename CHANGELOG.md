@@ -20,6 +20,10 @@
   or with `NO_COLOR` set, the app's output passes through unchanged.
 - The `[roost]` lines of `roost server` use the colours of the other commands:
   the prefix in orange, a failed build in red and a finished one in green.
+- `roost server`, `roost migrate`, and `roost db` start no container when
+  `DATABASE_URL` is set and the app is on swift-roost 3.1.0 or later, which
+  connects to that URL. An app on an older framework ignores the variable, so
+  it keeps its container.
 
 ## 3.2.0 — 2026-12-10
 
