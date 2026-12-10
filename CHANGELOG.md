@@ -1,6 +1,9 @@
 # Changelog
 
-## Unreleased
+## 3.2.0 — 2026-12-10
+
+`roost migrate` draws each migration as it runs. Generated apps move to
+swift-roost 3.0.0.
 
 - Generated apps depend on swift-roost 3.0.0 or later, which requires Spectro
   4.1, and on ESW 1.9.0 or later.
