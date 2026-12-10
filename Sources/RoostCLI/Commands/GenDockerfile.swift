@@ -41,7 +41,11 @@ struct GenDockerfile: AsyncParsableCommand {
 
         let hasDatabase = ProjectDiscovery.hasMigrations(root: context.root, appName: context.appName)
         let readsURL = DevDatabase.readsDatabaseURL(framework: ProjectDiscovery.resolvedFrameworkVersion(root: context.root))
-        let steps = Self.steps(appName: context.appName, hasDatabase: hasDatabase, readsDatabaseURL: readsURL)
+        // Apps generated since swift-roost 3.3.0 keep sessions in a cookie, whose key production must set.
+        let app = try? String(contentsOfFile: "\(context.root)/Sources/\(context.appName)/App.swift", encoding: .utf8)
+        let steps = Self.steps(
+            appName: context.appName, hasDatabase: hasDatabase, readsDatabaseURL: readsURL,
+            usesCookieSessions: app?.contains("CookieSessionStore") == true)
         if skipped {
             RoostUI.noora.info(.alert("To build and run the image", takeaways: steps))
         } else {
@@ -54,16 +58,21 @@ struct GenDockerfile: AsyncParsableCommand {
 
     /// What to run after generating: build the image, give the app its settings,
     /// prepare the database once, and start it.
-    static func steps(appName: String, hasDatabase: Bool, readsDatabaseURL: Bool) -> [TerminalText] {
+    static func steps(
+        appName: String, hasDatabase: Bool, readsDatabaseURL: Bool, usesCookieSessions: Bool = false
+    ) -> [TerminalText] {
         let image = imageName(appName)
-        let database = readsDatabaseURL
-            ? "DATABASE_URL, or DB_HOST, DB_PORT, DB_USER, DB_PASSWORD and DB_NAME"
-            : "DB_HOST, DB_PORT, DB_USER, DB_PASSWORD and DB_NAME"
+        var settings = ["ROOST_URL, its public address, which links in emails need"]
+        if usesCookieSessions {
+            settings.append("ROOST_SECRET_KEY_BASE, the key of its session cookies, from openssl rand -base64 48")
+        }
+        if hasDatabase {
+            settings.append(readsDatabaseURL
+                ? "DATABASE_URL, or DB_HOST, DB_PORT, DB_USER, DB_PASSWORD and DB_NAME"
+                : "DB_HOST, DB_PORT, DB_USER, DB_PASSWORD and DB_NAME")
+        }
         var steps: [TerminalText] = ["Build the image: \(.command("docker build -t \(image) ."))"]
-        steps.append(
-            hasDatabase
-                ? "Put the app's settings in a file such as prod.env: ROOST_URL, its public address, which links in emails need, and \(database)"
-                : "Put the app's settings in a file such as prod.env: ROOST_URL, its public address, which links in emails need")
+        steps.append("Put the app's settings in a file such as prod.env: \(settings.joined(separator: "; "))")
         if hasDatabase {
             steps.append(
                 "Create the database and run its migrations, once: \(.command("docker run --rm --env-file prod.env \(image) db setup"))")

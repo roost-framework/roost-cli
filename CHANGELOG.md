@@ -1,5 +1,17 @@
 # Changelog
 
+## Unreleased
+
+- Generated apps keep their sessions in an encrypted cookie, with swift-roost
+  3.3.0's `CookieSessionStore`, where they used `MemorySessionStore`. A
+  developer stays signed in across the restarts of `roost server`, which
+  signed them out after each change. In production the app needs
+  `ROOST_SECRET_KEY_BASE`, at least 32 random bytes such as the output of
+  `openssl rand -base64 48`, and stops at launch without it.
+- `gen dockerfile` names `ROOST_SECRET_KEY_BASE` among the settings for an app
+  whose sessions live in a cookie.
+- Generated apps depend on swift-roost 3.3.0 or later.
+
 ## 3.5.0 — 2026-12-10
 
 New apps write their migrations in Swift. `roost new` declares a migration
@@ -69,6 +81,7 @@ registry. To move an app to one (swift-roost 2.3.0 or later):
    of every migration. A release binary reads the bundled SQL from its
    resource bundle, `<Package>_<App>.resources`, which must sit beside it.
 
+||||||| parent of ee98f8f (feat: keep generated apps' sessions in an encrypted cookie)
 ## 3.4.0 — 2026-12-10
 
 `roost gen` offers the generators and asks for what each needs, with the

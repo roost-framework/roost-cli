@@ -68,6 +68,11 @@ struct AppCommandTests {
         let withoutDatabase = GenDockerfile.steps(appName: "TodoApp", hasDatabase: false, readsDatabaseURL: true).map { $0.plain() }
         #expect(withoutDatabase.count == 3)
         #expect(!withoutDatabase.joined().contains("DB_"))
+        #expect(!withoutDatabase.joined().contains("ROOST_SECRET_KEY_BASE"))
+        // An app whose sessions live in a cookie needs the cookie's key in production.
+        let cookies = GenDockerfile.steps(appName: "TodoApp", hasDatabase: true, readsDatabaseURL: true, usesCookieSessions: true)
+        #expect(cookies[1].plain().contains("ROOST_SECRET_KEY_BASE"))
+        #expect(ProjectTemplates.appSwift(appName: "Probe", includeDB: true).contains("CookieSessionStore()"))
     }
 
     @Test("The image holds the binary's resource bundles, where a migration registry reads bundled SQL, and Sources/Migrations")

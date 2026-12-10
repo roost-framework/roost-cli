@@ -133,7 +133,7 @@ enum ProjectTemplates {
 
         @main
         struct \(appName): RoostApp {\(dbLine)
-            let sessionStore: (any SessionStore)? = MemorySessionStore()
+            let sessionStore: (any SessionStore)? = CookieSessionStore()
 
             var services: [any Service] {
                 [

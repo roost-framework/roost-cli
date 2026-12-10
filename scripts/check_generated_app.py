@@ -18,6 +18,7 @@ import json
 import os
 from pathlib import Path
 import re
+import secrets
 import shutil
 import socket
 import subprocess
@@ -296,8 +297,9 @@ def main():
         with socket.socket() as probe:
             probe.bind(("127.0.0.1", 0))
             port = probe.getsockname()[1]
-        # Links in emails need the public address in production.
-        env.update(ROOST_HOST="127.0.0.1", ROOST_PORT=str(port), ROOST_URL=f"http://127.0.0.1:{port}")
+        # Links in emails need the public address in production, and session cookies their key.
+        env.update(ROOST_HOST="127.0.0.1", ROOST_PORT=str(port), ROOST_URL=f"http://127.0.0.1:{port}",
+                   ROOST_SECRET_KEY_BASE=secrets.token_urlsafe(48))
         with (workspace / "server.log").open("w") as output:
             server = subprocess.Popen([str(executable)], cwd=runtime, env=env, stdout=output, stderr=subprocess.STDOUT)
             for _ in range(100):
