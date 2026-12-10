@@ -1,10 +1,13 @@
 # Changelog
 
-## Unreleased
+## 3.3.0 — 2026-12-10
 
 `roost build` and `roost server` show a failed build as its errors, and
-`roost server` colours the app's log.
+`roost server` colours the app's log. Generated apps move to swift-roost
+3.1.0.
 
+- Generated apps depend on swift-roost 3.1.0 or later, which reads
+  `DATABASE_URL` and connects to PostgreSQL over TLS.
 - `roost build` and `roost server` read what `swift build` prints and show the
   compiler's diagnostics alone: each error with its file, line and code
   excerpt, then the warnings in the app's own code, then a count such as
