@@ -49,6 +49,19 @@ later, `roost migrate down --step 2` rolls back the two newest migrations, and
 3.0.0 or later, `roost migrate` draws each migration as it runs and `status`
 as a table; through a pipe it prints the app's own text.
 
+A new app writes its migrations in Swift, with Spectro's migration DSL. They
+live in `Sources/<App>/Migrations/`, and App.swift lists them in
+`var migrations: MigrationRegistry?`, which `App migrate` runs.
+`roost gen migration AddSlugToPosts` writes `struct AddSlugToPosts: Migration`
+there with an empty `change` and adds it to the registry; Spectro refuses to
+plan an empty migration, so fill it in before running `roost migrate`. The
+generators that create a table write its migration the same way, with
+`CreateTable` and `CreateIndex`. `App migrate plan` prints the SQL of every
+migration without connecting to a database. An app without a registry, such as
+one created by roost 3.4.0 or earlier, keeps its SQL migrations in
+`Sources/Migrations/`, and the generators keep writing SQL there. The upgrade
+note in CHANGELOG.md says how to move such an app to a registry.
+
 `roost server`, `roost migrate`, and `roost db` run the app's Postgres 18
 in its own container, `roost-<app>-db`, with Apple's `container` when it is
 installed and Docker otherwise. It listens on 127.0.0.1 at a port derived from
@@ -112,9 +125,9 @@ is, as in `roost gen live  Model › [Fields] › Options › Preview`:
   `gen resource`, `gen live` and `gen context` ask whether each record belongs
   to the signed-in user;
 - before writing anything, the preview lists the files, the routes added to
-  App.swift, the migration's SQL, and the one-line command that generates the
-  same files. A generator that can't run, because a file already exists for
-  instance, says so there.
+  App.swift, the migration, in Swift or in SQL, and the one-line command that
+  generates the same files. A generator that can't run, because a file
+  already exists for instance, says so there.
 
 `gen migration` asks for its name.
 

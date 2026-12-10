@@ -1,5 +1,74 @@
 # Changelog
 
+## Unreleased
+
+New apps write their migrations in Swift. `roost new` declares a migration
+registry in App.swift, and the generators write Swift migrations to
+`Sources/<App>/Migrations/` and add them to it. Apps without a registry keep
+their SQL migrations, and the generators keep writing SQL for them.
+
+- `roost new` declares `var migrations: MigrationRegistry?` in App.swift, with
+  a `// roost:migrations` marker inside the registry, and creates
+  `Sources/<App>/Migrations/`. It created `Sources/Migrations/`.
+- In an app whose App.swift declares a registry, `gen migration
+  AddSlugToPosts` writes `struct AddSlugToPosts: Migration` with the ID
+  `<epoch seconds>_add_slug_to_posts` and an empty `change`, and adds
+  `AddSlugToPosts()` to the registry; `add_slug_to_posts` names the same
+  migration. Spectro refuses to plan an empty migration, so `roost migrate`
+  fails until you fill it in. A name that one of the migration DSL's types
+  has, such as `CreateTable`, is refused, and so is the name of a migration
+  already there.
+- `gen schema`, `gen resource`, `gen html`, `gen json`, `gen live` and
+  `gen auth` write the migrations that create their tables in Swift, with
+  `CreateTable` and `CreateIndex`, and add them to the registry. The tables
+  are those the SQL migrations create: the same columns, types, defaults,
+  constraints and index names. A `double` column is `.named("numeric")`, an
+  unconstrained `NUMERIC`, and the timestamps default to `NOW()`, as in SQL.
+  The unique email of `users` is added with `AlterTable`, which names the
+  constraint `users_email_key` as `UNIQUE` did. IDs keep the order the SQL
+  filenames gave: a table is created before those that reference it.
+- An app without a registry, found by reading App.swift, gets SQL files in
+  `Sources/Migrations/` from every generator, as before.
+- `roost server`, `roost migrate` and `roost db` start the app's Postgres
+  container for an app with a registry, and `gen dockerfile` lists its
+  database steps. Both looked for `Sources/Migrations/` only.
+- The Dockerfile from `gen dockerfile` copies the binary's resource bundles
+  into the image, where a registry finds the SQL it bundles with
+  `SQLMigrations(bundle: .module, directory:)`.
+- The preview of `roost gen` shows the Swift migration in an app with a
+  registry, and the list of generators describes `migration` as "an empty
+  migration", not "an empty SQL file".
+
+### Upgrade
+
+Existing apps keep their SQL migrations in `Sources/Migrations/`, and
+`roost gen` keeps writing SQL there; nothing changes until you declare a
+registry. To move an app to one (swift-roost 2.3.0 or later):
+
+1. Move the SQL files, unchanged, to `Sources/<App>/Migrations/SQL/`, delete
+   the empty `Sources/Migrations/`, and bundle the files: add
+   `resources: [.copy("Migrations/SQL")]` to the app's executable target in
+   Package.swift. Their IDs stay the same, so a database that applied them
+   doesn't run them again.
+2. List them in App.swift, with the marker the generators add their
+   migrations at:
+
+   ```swift
+   var migrations: MigrationRegistry? {
+       MigrationRegistry {
+           SQLMigrations(bundle: .module, directory: "SQL")
+           // roost:migrations
+       }
+   }
+   ```
+
+   Keep the `?`: without it, the property doesn't implement the requirement
+   and `App migrate` keeps running `Sources/Migrations/`.
+3. Write new changes in Swift: `roost gen migration` and the generators now
+   write them, after the SQL history. Run `App migrate plan` to see the SQL
+   of every migration. A release binary reads the bundled SQL from its
+   resource bundle, `<Package>_<App>.resources`, which must sit beside it.
+
 ## 3.4.0 — 2026-12-10
 
 `roost gen` offers the generators and asks for what each needs, with the
