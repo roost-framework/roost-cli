@@ -15,7 +15,8 @@ enum MigrationLauncher {
     static func run(_ context: ProjectContext, arguments: [String], drawn: Bool) async throws -> Int32 {
         let root = URL(fileURLWithPath: context.root)
         // Through a pipe, roost's own lines are buffered: write them before the app writes its own.
-        fflush(stdout)
+        // `nil` flushes every stream: Glibc's `stdout` is a mutable global, which Swift 6 rejects.
+        fflush(nil)
         let build = try await captured(["swift", "build", "--product", context.appName], in: root) { process in
             await showProgress(of: process, product: context.appName)
         }
