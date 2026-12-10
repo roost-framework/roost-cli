@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 3.1.0 — 2026-12-10
 
 Generated resources use swift-roost's `@Resource` macro. Generated apps depend
 on swift-roost 2.6.0 or later and ESW 1.7.0 or later.

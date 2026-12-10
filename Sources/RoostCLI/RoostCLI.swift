@@ -2,7 +2,7 @@ import ArgumentParser
 
 @main
 struct RoostCLI: AsyncParsableCommand {
-    static let version = "3.0.1"
+    static let version = "3.1.0"
     /// Minimum swift-roost release that generated apps depend on.
     static let frameworkVersion = "2.6.0"
 
