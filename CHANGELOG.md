@@ -20,6 +20,11 @@
   or with `NO_COLOR` set, the app's output passes through unchanged.
 - The `[roost]` lines of `roost server` use the colours of the other commands:
   the prefix in orange, a failed build in red and a finished one in green.
+- `gen dockerfile` ends with commands that work: the image name is in
+  lowercase, which Docker requires, and the steps name the settings the app
+  needs in production and the `db setup` to run before the first start. They
+  appear as the takeaways of the result, where an empty "Next steps:" came
+  first.
 - `roost server` says which swift-roost the app builds against, a release or
   a checkout: a terminal without `ROOST_FRAMEWORK_PATH` went back to the
   release without a word.

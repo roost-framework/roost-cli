@@ -54,6 +54,22 @@ struct DevServerTests {
 
 @Suite("App commands")
 struct AppCommandTests {
+    @Test("gen dockerfile names the image in lowercase, and the database steps only for an app with one")
+    func dockerfileSteps() {
+        #expect(GenDockerfile.imageName("TodoApp") == "todoapp")
+        let withDatabase = GenDockerfile.steps(appName: "TodoApp", hasDatabase: true, readsDatabaseURL: true).map { $0.plain() }
+        #expect(withDatabase.count == 4)
+        #expect(withDatabase[0].contains("docker build -t todoapp ."))
+        #expect(withDatabase[1].contains("DATABASE_URL"))
+        #expect(withDatabase[2].contains("docker run --rm --env-file prod.env todoapp db setup"))
+        #expect(withDatabase[3].contains("docker run -p 8080:8080 --env-file prod.env todoapp"))
+        let older = GenDockerfile.steps(appName: "TodoApp", hasDatabase: true, readsDatabaseURL: false).map { $0.plain() }
+        #expect(!older[1].contains("DATABASE_URL"))
+        let withoutDatabase = GenDockerfile.steps(appName: "TodoApp", hasDatabase: false, readsDatabaseURL: true).map { $0.plain() }
+        #expect(withoutDatabase.count == 3)
+        #expect(!withoutDatabase.joined().contains("DB_"))
+    }
+
     @Test("Commands added in a newer framework stop apps that resolved an older one")
     func frameworkVersion() throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)

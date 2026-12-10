@@ -76,8 +76,12 @@ enum DevDatabase {
     /// 3.1.0 or later, the first release that reads it. `resolved` is the app's framework
     /// version, or `nil` for a local checkout or an app that hasn't resolved its packages yet.
     static func usesDatabaseURL(_ environment: [String: String], framework resolved: String?) -> Bool {
-        guard environment["DATABASE_URL"] != nil else { return false }
-        return resolved.map { !isVersion($0, olderThan: "3.1.0") } ?? true
+        environment["DATABASE_URL"] != nil && readsDatabaseURL(framework: resolved)
+    }
+
+    /// Whether an app on this swift-roost reads `DATABASE_URL` at all.
+    static func readsDatabaseURL(framework resolved: String?) -> Bool {
+        resolved.map { !isVersion($0, olderThan: "3.1.0") } ?? true
     }
 
     static func containerName(_ appName: String) -> String {
