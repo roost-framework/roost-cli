@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 3.5.0 — 2026-12-10
 
 New apps write their migrations in Swift. `roost new` declares a migration
 registry in App.swift, and the generators write Swift migrations to
