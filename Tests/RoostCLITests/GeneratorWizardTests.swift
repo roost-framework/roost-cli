@@ -63,7 +63,7 @@ struct GeneratorWizardTests {
             "monitor", "", "", "delete",
             "status", "string", "",
             "latency_ms", "int", "optional",
-            "",
+            "", "",
             "y",
         ])
         let answers = try #require(GeneratorWizard(prompter: prompter, project: app).schema())
@@ -92,7 +92,7 @@ struct GeneratorWizardTests {
 
     @Test("A reference to another model is renamed after it")
     func referenceToOtherModel() throws {
-        let prompter = ScriptedPrompter(["Post", "owner", "ref", "User", "", "", "", "y"])
+        let prompter = ScriptedPrompter(["Post", "owner", "ref", "User", "", "", "", "", "y"])
         let answers = try #require(GeneratorWizard(prompter: prompter, project: app).schema())
         #expect(answers.fields == ["user:reference"])
         #expect(prompter.said.contains { $0.contains("the field is user") })
@@ -100,7 +100,7 @@ struct GeneratorWizardTests {
 
     @Test("A reference to a model not generated yet keeps its name, without asking for the model")
     func referenceToMissingModel() throws {
-        let prompter = ScriptedPrompter(["Post", "account_id", "", "optional", "", "", "y"])
+        let prompter = ScriptedPrompter(["Post", "account_id", "", "optional", "", "", "", "y"])
         let answers = try #require(GeneratorWizard(prompter: prompter, project: .init(models: [], hasLayout: true)).schema())
         #expect(answers.fields == ["account_id:reference?"])
         #expect(!prompter.questions.contains { $0.contains("point to") })
@@ -108,7 +108,7 @@ struct GeneratorWizardTests {
 
     @Test("A field name is asked again when it is taken, reserved or not an identifier")
     func fieldNames() throws {
-        let prompter = ScriptedPrompter(["Tag", "label", "", "list", "label", "created_at", "Label", "count", "int", "", "", "y"])
+        let prompter = ScriptedPrompter(["Tag", "label", "", "list", "label", "created_at", "Label", "count", "int", "", "", "", "y"])
         let answers = try #require(GeneratorWizard(prompter: prompter, project: app).schema())
         #expect(answers.fields == ["label:string[]", "count:int"])
         #expect(prompter.rejections.count == 3)
@@ -117,7 +117,7 @@ struct GeneratorWizardTests {
 
     @Test("Resource answers add the output, --bare and --scope options")
     func resourceOptions() throws {
-        let json = ScriptedPrompter(["Todo", "title", "", "", "", "JSON", "y", "y"])
+        let json = ScriptedPrompter(["Todo", "title", "", "", "", "", "JSON", "y", "y"])
         let answers = try #require(GeneratorWizard(prompter: json, project: app).resource())
         #expect(answers.arguments == ["Todo", "title:string", "--json", "--scope", "user_id"])
         #expect(json.said.contains { $0.contains(#""user_id" UUID NOT NULL REFERENCES "users"("id")"#) })
@@ -140,7 +140,7 @@ struct GeneratorWizardTests {
     @Test("Each generator asks only for the options its command takes")
     func flows() throws {
         // A live resource writes its actions out and can belong to the signed-in user.
-        let live = ScriptedPrompter(["Check", "status", "", "", "", "y", "y"])
+        let live = ScriptedPrompter(["Check", "status", "", "", "", "", "y", "y"])
         let liveAnswers = try #require(GeneratorWizard(prompter: live, project: app).answers(for: .live))
         #expect(liveAnswers.arguments == ["Check", "status:string", "--scope", "user_id"])
         #expect(liveAnswers.command("roost gen live") == "roost gen live Check status:string --scope user_id")
@@ -163,11 +163,79 @@ struct GeneratorWizardTests {
         _ = try GenJSON.parse(jsonAnswers.arguments)
 
         // A context is written for a model the app has.
-        let context = ScriptedPrompter(["Monitor", "name", "", "", "", "n", "y"])
+        let context = ScriptedPrompter(["Monitor", "name", "", "", "", "", "n", "y"])
         let contextAnswers = try #require(GeneratorWizard(prompter: context, project: app).answers(for: .context))
         #expect(contextAnswers.arguments == ["Monitor", "name:string"])
         #expect(context.questions.first == "Which model?")
         _ = try GenContext.parse(contextAnswers.arguments)
+    }
+
+    @Test("The fields are shown as a table, and can be changed or removed before going on")
+    func reviewFields() throws {
+        let prompter = ScriptedPrompter([
+            "Check",
+            "status", "", "",
+            "url", "", "",
+            "",                         // no more fields
+            "change", "status", "int", "",
+            "remove", "url",
+            "add", "note", "text", "optional", "",
+            "",                         // continue
+            "y",
+        ])
+        let answers = try #require(GeneratorWizard(prompter: prompter, project: app).schema())
+        #expect(answers.fields == ["status:int", "note:text?"])
+        #expect(prompter.unanswered.isEmpty)
+        // The table follows each change: after the two fields, then the change, then the removal.
+        #expect(prompter.said.contains("""
+            Field   Type    Column
+            status  String  "status" TEXT NOT NULL
+            url     String  "url" TEXT NOT NULL
+            """))
+        #expect(prompter.said.contains("""
+            Field   Type  Column
+            status  Int   "status" BIGINT NOT NULL DEFAULT 0
+            """))
+    }
+
+    @Test("The preview lists the files, the routes and the migration before asking to generate")
+    func preview() throws {
+        let planned = GeneratorWizard.Preview(
+            files: ["Sources/App/Models/Check.swift", "Sources/Migrations/1796932158_create_checks.sql"],
+            routes: [#"resources("/checks", CheckController.self)"#],
+            migration: "CREATE TABLE \"checks\" (\n    \"id\" UUID PRIMARY KEY\n);")
+        let prompter = ScriptedPrompter(["Check", "", "y"])
+        let answers = GeneratorWizard(prompter: prompter, project: app).answers(for: .json) { answers in
+            #expect(answers.arguments == ["Check"])
+            return planned
+        }
+        #expect(answers?.name == "Check")
+        #expect(prompter.said.contains("""
+            Files to write:
+              Sources/App/Models/Check.swift
+              Sources/Migrations/<timestamp>_create_checks.sql
+
+            Routes added to App.swift:
+              resources("/checks", CheckController.self)
+
+            Migration:
+              CREATE TABLE "checks" (
+                  "id" UUID PRIMARY KEY
+              );
+
+            roost gen json Check
+
+            """))
+
+        // A generator that can't run says why, and nothing is asked.
+        let refused = ScriptedPrompter(["Check", ""])
+        let none = GeneratorWizard(prompter: refused, project: app).answers(for: .json) { _ in
+            throw FileCreator.Conflict(path: "Sources/App/Models/Check.swift")
+        }
+        #expect(none == nil)
+        #expect(refused.said.last?.hasSuffix("Nothing generated.") == true)
+        #expect(refused.said.last?.contains("Refusing to overwrite 'Sources/App/Models/Check.swift'") == true)
+        #expect(!refused.questions.contains { $0.hasPrefix("Generate") })
     }
 
     @Test("A migration is named in PascalCase")

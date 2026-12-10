@@ -17,11 +17,18 @@ struct GenJSON: AsyncParsableCommand {
 
     func run() async throws {
         guard let name else {
-            let wizard = try GeneratorWizard.inTerminal(try resolveProject(), example: "roost gen json Donut name:string")
-            guard let answers = wizard.answers(for: .json) else { return }
+            let context = try resolveProject()
+            let wizard = try GeneratorWizard.inTerminal(context, example: "roost gen json Donut name:string")
+            guard let answers = wizard.answers(for: .json, preview: { try GenJSON.parse($0.arguments).resource(name: $0.name).preview(in: context) })
+            else { return }
             return try await GenJSON.parse(answers.arguments).run()
         }
+        try await resource(name: name).run()
+    }
+
+    /// The resource command this one runs.
+    func resource(name: String) throws -> GenResource {
         // Parsed, not built with GenResource(): unparsed flags can't be read.
-        try await GenResource.parse([name] + fields + ["--json"]).run()
+        try GenResource.parse([name] + fields + ["--json"])
     }
 }

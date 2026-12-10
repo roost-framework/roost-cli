@@ -23,11 +23,18 @@ struct GenHTML: AsyncParsableCommand {
             guard !bare else {
                 throw ValidationError("Pass the model name with --bare, or leave --bare out to be asked.")
             }
-            let wizard = try GeneratorWizard.inTerminal(try resolveProject(), example: "roost gen html Donut name:string")
-            guard let answers = wizard.answers(for: .html) else { return }
+            let context = try resolveProject()
+            let wizard = try GeneratorWizard.inTerminal(context, example: "roost gen html Donut name:string")
+            guard let answers = wizard.answers(for: .html, preview: { try GenHTML.parse($0.arguments).resource(name: $0.name).preview(in: context) })
+            else { return }
             return try await GenHTML.parse(answers.arguments).run()
         }
+        try await resource(name: name).run()
+    }
+
+    /// The resource command this one runs.
+    func resource(name: String) throws -> GenResource {
         // Parsed, not built with GenResource(): unparsed flags can't be read.
-        try await GenResource.parse([name] + fields + (bare ? ["--bare"] : [])).run()
+        try GenResource.parse([name] + fields + (bare ? ["--bare"] : []))
     }
 }

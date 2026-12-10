@@ -38,17 +38,38 @@ struct GenResource: AsyncParsableCommand {
             guard !(json || both || modelOnly || bare || live) && scope == nil else {
                 throw ValidationError("Pass the model name with these options, or leave the options out to be asked.")
             }
-            let wizard = try GeneratorWizard.inTerminal(try resolveProject(), example: "roost gen resource Post title:string")
-            guard let answers = wizard.answers(for: .resource) else { return }
+            let context = try resolveProject()
+            let wizard = try GeneratorWizard.inTerminal(context, example: "roost gen resource Post title:string")
+            guard let answers = wizard.answers(for: .resource, preview: { try GenResource.parse($0.arguments).preview(in: context) })
+            else { return }
             return try await GenResource.parse(answers.arguments).run()
         }
+        let context = try resolveProject()
+        let plan = try plan(in: context)
+        let app = try ProjectEditor.registeredApp(in: context, routes: plan.registrations)
+        try FileCreator.create(plan.files, in: context.root)
+        if !plan.registrations.isEmpty { try app.1.write(toFile: app.0, atomically: true, encoding: .utf8) }
+        RoostUI.noora.success(.alert("Resource \(.primary(name)) generated and registered. Run 'roost migrate', or 'roost db setup' if the database doesn't exist yet, then 'swift test'."))
+    }
+
+    /// What the wizard shows before it asks to generate.
+    func preview(in context: ProjectContext) throws -> GeneratorWizard.Preview {
+        let plan = try plan(in: context)
+        try FileCreator.checkAvailable(plan.files.map(\.0), in: context.root)
+        return GeneratorWizard.Preview(
+            files: plan.files.map(\.0), routes: plan.registrations,
+            migration: plan.files.first { $0.0.hasPrefix("Sources/Migrations/") }?.1)
+    }
+
+    /// The files the command writes and the routes it adds to App.swift, without writing anything.
+    func plan(in context: ProjectContext) throws -> (files: [(String, String)], registrations: [String]) {
+        guard let name else { throw ValidationError("Missing the model name.") }
         guard [json, both, modelOnly].filter({ $0 }).count <= 1 else {
             throw ValidationError("Choose one of --json, --both or --model-only.")
         }
         guard !bare || !(json || modelOnly) else {
             throw ValidationError("--bare applies to the HTML controller; drop --json and --model-only.")
         }
-        let context = try resolveProject()
         // The generated controller uses @Resource(except:), which 3.1.0 added.
         if live, let resolved = ProjectDiscovery.resolvedFrameworkVersion(root: context.root),
            isVersion(resolved, olderThan: "3.1.0") {
@@ -106,9 +127,6 @@ struct GenResource: AsyncParsableCommand {
                 registrations.append(GeneratorTemplates.jsonRegistration(name: name, pluralName: plural))
             }
         }
-        let app = try ProjectEditor.registeredApp(in: context, routes: registrations)
-        try FileCreator.create(files, in: context.root)
-        if !registrations.isEmpty { try app.1.write(toFile: app.0, atomically: true, encoding: .utf8) }
-        RoostUI.noora.success(.alert("Resource \(.primary(name)) generated and registered. Run 'roost migrate', or 'roost db setup' if the database doesn't exist yet, then 'swift test'."))
+        return (files, registrations)
     }
 }

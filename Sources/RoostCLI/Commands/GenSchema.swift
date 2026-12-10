@@ -19,33 +19,30 @@ struct GenSchema: AsyncParsableCommand {
         let context = try resolveProject()
         guard let name else {
             let wizard = try GeneratorWizard.inTerminal(context, example: "roost gen schema Donut name:string")
-            guard let answers = wizard.answers(for: .schema) else { return }
+            guard let answers = wizard.answers(for: .schema, preview: { try GenSchema.parse($0.arguments).preview(name: $0.name, in: context) })
+            else { return }
             return try await GenSchema.parse(answers.arguments).run()
         }
+        try FileCreator.create(files(name: name, in: context), in: context.root)
+    }
+
+    /// What the wizard shows before it asks to generate.
+    func preview(name: String, in context: ProjectContext) throws -> GeneratorWizard.Preview {
+        let files = try files(name: name, in: context)
+        try FileCreator.checkAvailable(files.map(\.0), in: context.root)
+        return GeneratorWizard.Preview(files: files.map(\.0), migration: files.last?.1)
+    }
+
+    /// The model and its migration, without writing them.
+    func files(name: String, in context: ProjectContext) throws -> [(String, String)] {
         try FieldParser.validateTypeName(name)
         let parsedFields = try FieldParser.parse(fields)
         let tableName = pluralize(toSnakeCaseFromPascal(name))
-
-        // Generate model
-        try FileCreator.create(
-            at: "Sources/\(context.appName)/Models/\(name).swift",
-            in: context.root,
-            content: GeneratorTemplates.model(
-                name: name,
-                tableName: tableName,
-                fields: parsedFields
-            )
-        )
-
-        // Generate migration
         let migrationFile = ProjectEditor.nextMigration(in: context.root, description: "create_\(tableName)")
-        try FileCreator.create(
-            at: "Sources/Migrations/\(migrationFile)",
-            in: context.root,
-            content: GeneratorTemplates.migration(
-                tableName: tableName,
-                fields: parsedFields
-            )
-        )
+        return [
+            ("Sources/\(context.appName)/Models/\(name).swift",
+             GeneratorTemplates.model(name: name, tableName: tableName, fields: parsedFields)),
+            ("Sources/Migrations/\(migrationFile)", GeneratorTemplates.migration(tableName: tableName, fields: parsedFields)),
+        ]
     }
 }

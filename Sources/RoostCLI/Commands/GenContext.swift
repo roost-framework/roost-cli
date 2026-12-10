@@ -25,22 +25,29 @@ struct GenContext: AsyncParsableCommand {
                 throw ValidationError("Pass the model name with --scope, or leave --scope out to be asked.")
             }
             let wizard = try GeneratorWizard.inTerminal(context, example: "roost gen context Post title:string")
-            guard let answers = wizard.answers(for: .context) else { return }
+            guard let answers = wizard.answers(for: .context, preview: { try GenContext.parse($0.arguments).preview(name: $0.name, in: context) })
+            else { return }
             return try await GenContext.parse(answers.arguments).run()
         }
+        let file = try file(name: name, in: context)
+        try FileCreator.create(at: file.0, in: context.root, content: file.1)
+    }
+
+    /// What the wizard shows before it asks to generate.
+    func preview(name: String, in context: ProjectContext) throws -> GeneratorWizard.Preview {
+        let file = try file(name: name, in: context)
+        try FileCreator.checkAvailable([file.0], in: context.root)
+        return GeneratorWizard.Preview(files: [file.0])
+    }
+
+    /// The context, without writing it.
+    func file(name: String, in context: ProjectContext) throws -> (String, String) {
         try FieldParser.validateTypeName(name)
         let parsedFields = try FieldParser.parse(fields)
         let pluralName = pluralize(name)
-
-        try FileCreator.create(
-            at: "Sources/\(context.appName)/Contexts/\(pluralName)Context.swift",
-            in: context.root,
-            content: GeneratorTemplates.contextTemplate(
-                name: name,
-                pluralName: pluralName,
-                fields: parsedFields,
-                scopeKey: scope
-            )
+        return (
+            "Sources/\(context.appName)/Contexts/\(pluralName)Context.swift",
+            GeneratorTemplates.contextTemplate(name: name, pluralName: pluralName, fields: parsedFields, scopeKey: scope)
         )
     }
 }

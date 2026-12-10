@@ -95,6 +95,17 @@ struct GeneratorWizard {
         }
     }
 
+    /// What a generator would write, shown before the wizard asks to generate.
+    struct Preview {
+        /// The files, by their path in the app.
+        var files: [String] = []
+
+        /// The lines the generator adds to App.swift's routes.
+        var routes: [String] = []
+        /// The migration's SQL.
+        var migration: String?
+    }
+
     /// A generator, as `roost gen` offers it when it runs alone.
     enum Generator: String, CaseIterable {
         case resource, live, html, json, schema, context, migration, auth, dockerfile
@@ -163,7 +174,10 @@ struct GeneratorWizard {
     /// The arguments of a generator's one-line command, or nil when the user declines to generate them.
     ///
     /// Each stage starts by saying where it is among the flow's steps.
-    func answers(for flow: Flow) -> Answers? {
+    ///
+    /// - Parameter preview: What the command would write for these answers. An error it
+    ///   throws, such as a file that already exists, ends the wizard before it asks to generate.
+    func answers(for flow: Flow, preview: ((Answers) throws -> Preview)? = nil) -> Answers? {
         announce(flow, step: "Model")
         // A context is written for a model that exists; the others write the model.
         let name = modelName(existing: flow == .context)
@@ -174,7 +188,14 @@ struct GeneratorWizard {
             answers.options = options(for: flow, answers: answers)
         }
         announce(flow, step: "Preview")
-        return confirm(answers, command: flow.command) ? answers : nil
+        var planned: Preview?
+        do {
+            planned = try preview?(answers)
+        } catch {
+            prompter.say("\(error)\nNothing generated.")
+            return nil
+        }
+        return confirm(answers, command: flow.command, preview: planned) ? answers : nil
     }
 
     /// The flow's steps on one line, with the current one marked: `roost gen live  Model › [Fields] › Options › Preview`.
@@ -213,11 +234,46 @@ struct GeneratorWizard {
         }
     }
 
-    /// Asks for fields until the user leaves the name empty.
+    /// What to do with the fields once the user stops adding them.
+    enum Review: CaseIterable {
+        case done, add, change, remove
+
+        var label: String {
+            switch self {
+            case .done: "continue"
+            case .add: "add a field"
+            case .change: "change a field's type"
+            case .remove: "remove a field"
+            }
+        }
+    }
+
+    /// Asks for fields until the user leaves the name empty, showing them as a table
+    /// after each one, then lets the user add, change or remove fields before going on.
     func fields() -> [String] {
         var fields: [String] = []
+        var adding = true
         while true {
-            let used = Set(((try? FieldParser.parse(fields)) ?? []).flatMap { [$0.columnName, $0.swiftName] })
+            let parsed = (try? FieldParser.parse(fields)) ?? []
+            guard adding else {
+                switch choose("These are the fields. What next?", options: Review.allCases.map { Choice($0, $0.label) }) {
+                case .done:
+                    return fields
+                case .add:
+                    adding = true
+                case .change:
+                    let index = choose("Which field?", options: fields.indices.map { Choice($0, parsed[$0].name) })
+                    let others = Set(parsed.indices.filter { $0 != index }.flatMap { [parsed[$0].columnName, parsed[$0].swiftName] })
+                    fields[index] = field(named: parsed[index].name, used: others)
+                    show(fields)
+                case .remove:
+                    fields.remove(at: choose("Which field?", options: fields.indices.map { Choice($0, parsed[$0].name) }))
+                    show(fields)
+                    if fields.isEmpty { adding = true }
+                }
+                continue
+            }
+            let used = Set(parsed.flatMap { [$0.columnName, $0.swiftName] })
             let hint = fields.isEmpty
                 ? "In snake_case, like latency_ms. Leave it empty to finish."
                 : "Leave it empty to finish."
@@ -231,15 +287,29 @@ struct GeneratorWizard {
                 }
                 return nil
             }
-            if name.isEmpty { return fields }
+            if name.isEmpty {
+                // Without fields there is nothing to review.
+                if fields.isEmpty { return fields }
+                adding = false
+                continue
+            }
             let field = field(named: name, used: used)
             do {
                 _ = try FieldParser.parse(fields + [field])
                 fields.append(field)
+                show(fields)
             } catch {
                 prompter.say("\(error) Field \(name) was left out.")
             }
         }
+    }
+
+    /// The fields so far, one a row: its property, its Swift type and its column.
+    private func show(_ fields: [String]) {
+        let parsed = (try? FieldParser.parse(fields)) ?? []
+        prompter.table(
+            headers: ["Field", "Type", "Column"],
+            rows: parsed.map { [$0.swiftName, $0.swiftType, $0.sqlDefinition] })
     }
 
     func field(named name: String, used: Set<String>) -> String {
@@ -321,7 +391,25 @@ struct GeneratorWizard {
     }
 
     /// Shows the columns and the one-line command, then asks to generate.
-    func confirm(_ answers: Answers, command: String) -> Bool {
+    func confirm(_ answers: Answers, command: String, preview: Preview? = nil) -> Bool {
+        if let preview {
+            // A migration's name starts with the second it is written at, which isn't known yet.
+            let files = preview.files.map { $0.replacing(#/^Sources\/Migrations\/\d+_/#) { _ in "Sources/Migrations/<timestamp>_" } }
+            var lines = ["Files to write:"] + files.map { "  " + $0 }
+            if !preview.routes.isEmpty {
+                lines += ["", "Routes added to App.swift:"] + preview.routes.map { "  " + $0 }
+            }
+            if let migration = preview.migration {
+                lines += ["", "Migration:"] + migration.split(separator: "\n", omittingEmptySubsequences: false).map { "  " + $0 }
+            }
+            lines += ["", answers.command(command), ""]
+            prompter.say(lines.joined(separator: "\n"))
+            guard prompter.confirm("Generate \(answers.name)?", default: true) else {
+                prompter.say("Nothing generated.")
+                return false
+            }
+            return true
+        }
         var fields = (try? FieldParser.parse(answers.fields)) ?? []
         if let index = answers.options.firstIndex(of: "--scope"), index + 1 < answers.options.count,
            let owner = try? FieldParser.parse(["\(answers.options[index + 1]):reference"]) {
@@ -414,6 +502,18 @@ protocol Prompter {
     func choose<Value>(_ question: String, hint: String?, filter: Bool, options: [Choice<Value>]) -> Value
     func confirm(_ question: String, default: Bool) -> Bool
     func say(_ text: String)
+    func table(headers: [String], rows: [[String]])
+}
+
+extension Prompter {
+    /// The rows as aligned text, for a prompter without a table of its own.
+    func table(headers: [String], rows: [[String]]) {
+        let widths = headers.indices.map { column in ([headers] + rows).map { $0[column].count }.max() ?? 0 }
+        say(([headers] + rows).map { row in
+            zip(row, widths).map { $0.padding(toLength: $1, withPad: " ", startingAt: 0) }.joined(separator: "  ")
+                .trimmingCharacters(in: .whitespaces)
+        }.joined(separator: "\n"))
+    }
 }
 
 struct NooraPrompter: Prompter {
@@ -442,6 +542,10 @@ struct NooraPrompter: Prompter {
 
     func say(_ text: String) {
         print(text)
+    }
+
+    func table(headers: [String], rows: [[String]]) {
+        noora.table(headers: headers, rows: rows)
     }
 }
 

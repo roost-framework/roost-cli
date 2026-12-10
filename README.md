@@ -95,14 +95,28 @@ that can be NULL and `[]` for a Postgres array, and quote them in zsh:
 `'latency_ms:int?'`. `latency_ms:int:optional` means the same and needs no
 quotes. Add `:cascade` to a reference, as in `monitor:reference:cascade`, to
 delete a record with the one it points to; without it, PostgreSQL refuses to
-delete a record that others point to. Run `roost gen schema` or
-`roost gen resource` without a model name to be asked instead: the model, then
-each field's name, its type from a list you filter by typing, whether it is
-required or a list, the model a reference points to, and what deleting that
-model's record does. `gen resource` also asks what the resource serves, whether
-to write out the controller's actions, and, when the app has a `User` model,
-whether each record belongs to the signed-in user. Before writing anything, it
-shows the columns and the one-line command that generates the same files.
+delete a record that others point to.
+
+Run `roost gen` alone to choose a generator from a list you filter by typing,
+or run `gen resource`, `live`, `html`, `json`, `schema` or `context` without a
+model name. Each then asks for what it needs, and says at every stage where it
+is, as in `roost gen live  Model › [Fields] › Options › Preview`:
+
+- the model, then each field's name, its type from a list you filter by
+  typing, whether it is required or a list, the model a reference points to,
+  and what deleting that model's record does;
+- the fields appear as a table after each one, and once you stop adding them
+  you can add another, change one's type, or remove one;
+- `gen resource` asks what the resource serves, it and `gen html` ask whether
+  to write out the controller's actions, and, when the app has a `User` model,
+  `gen resource`, `gen live` and `gen context` ask whether each record belongs
+  to the signed-in user;
+- before writing anything, the preview lists the files, the routes added to
+  App.swift, the migration's SQL, and the one-line command that generates the
+  same files. A generator that can't run, because a file already exists for
+  instance, says so there.
+
+`gen migration` asks for its name.
 
 Spectro, Nexus, and ESW arrive through SwiftPM as the app's own dependencies;
 there is nothing else to install. ESW compiles templates through its build

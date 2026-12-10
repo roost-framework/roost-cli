@@ -27,13 +27,20 @@ struct GenLive: AsyncParsableCommand {
             guard scope == nil else {
                 throw ValidationError("Pass the model name with --scope, or leave --scope out to be asked.")
             }
-            let wizard = try GeneratorWizard.inTerminal(try resolveProject(), example: "roost gen live Post title:string")
-            guard let answers = wizard.answers(for: .live) else { return }
+            let context = try resolveProject()
+            let wizard = try GeneratorWizard.inTerminal(context, example: "roost gen live Post title:string")
+            guard let answers = wizard.answers(for: .live, preview: { try GenLive.parse($0.arguments).resource(name: $0.name).preview(in: context) })
+            else { return }
             return try await GenLive.parse(answers.arguments).run()
         }
+        try await resource(name: name).run()
+    }
+
+    /// The resource command this one runs, with a live index.
+    func resource(name: String) throws -> GenResource {
         // Parsed, not built with GenResource(): unparsed flags can't be read.
         var resource = try GenResource.parse([name] + fields + (scope.map { ["--scope", $0] } ?? []))
         resource.live = true
-        try await resource.run()
+        return resource
     }
 }

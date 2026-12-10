@@ -2,6 +2,19 @@
 
 ## Unreleased
 
+- `roost gen` alone offers the generators in a list filtered by typing, and
+  runs the one chosen. It printed the help.
+- `gen live`, `gen html`, `gen json` and `gen context` ask for the model, its
+  fields and their options when run without a model name, as `gen schema` and
+  `gen resource` did, and `gen migration` asks for its name.
+- Each stage of those questions starts with the command and its steps, the
+  current one marked: `roost gen live  Model › [Fields] › Options › Preview`.
+- The fields appear as a table after each one. Once you stop adding them, you
+  can add another, change one's type, or remove one before going on.
+- Before asking to generate, the preview lists the files to write, the routes
+  added to App.swift and the migration's SQL, with the one-line command. A
+  generator that can't run, because a file already exists or the app has no
+  layout, says so there and asks nothing more.
 - `roost gen live` routes the page with `live("/tasks", TasksLive())`, inside
   a `requireAuth()` scope for a `--scope` resource. It wrote a `LiveRoute` by
   hand, which the app didn't run as its own and which no broadcast reached, so
