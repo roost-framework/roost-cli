@@ -3,9 +3,10 @@ import Foundation
 /// A parsed field from `name:type` CLI syntax.
 ///
 /// Supports modifiers:
-///   - `?` suffix for optional: `bio:text?`
+///   - `?` suffix or `:optional` for optional: `bio:text?`, `bio:text:optional`
 ///   - `[]` suffix for arrays: `tags:string[]`
 ///   - `reference` type for FKs: `post:reference`
+///   - `:cascade` on a reference, to delete the record with the one it points to
 ///   - Legacy modifier syntax: `user_id:uuid:references`
 struct ParsedField {
     let name: String
@@ -13,6 +14,9 @@ struct ParsedField {
     let isOptional: Bool
     let isReference: Bool
     let isArray: Bool
+    /// Whether deleting the referenced record deletes this one. Without it, PostgreSQL
+    /// refuses to delete a record that others reference.
+    var cascades = false
 
     /// The Swift property name in camelCase.
     /// For references without `_id` suffix, appends `Id` (e.g. `post` → `postId`).
@@ -77,6 +81,7 @@ struct ParsedField {
             }
             let refTable = pluralize(baseName)
             parts.append("REFERENCES \"\(refTable)\"(\"id\")")
+            if cascades { parts.append("ON DELETE CASCADE") }
         }
         return parts.joined(separator: " ")
     }
@@ -166,11 +171,11 @@ enum FieldType: String, CaseIterable {
 ///
 /// Supported formats:
 ///   - `name:type` — basic field
-///   - `name:type?` — optional field
+///   - `name:type?` or `name:type:optional` — optional field; the second needs no quotes in zsh
 ///   - `name:type[]` — array field (Postgres only)
 ///   - `name:reference` — foreign key (UUID + REFERENCES)
 ///   - `name:reference?` — optional foreign key
-///   - `name:type:optional` — legacy optional syntax
+///   - `name:reference:cascade` — foreign key with ON DELETE CASCADE
 ///   - `name:uuid:references` — legacy reference syntax
 enum FieldParser {
     static func validateTypeName(_ name: String) throws {
@@ -215,15 +220,22 @@ enum FieldParser {
                 throw FieldParserError.unknownType(typeStr)
             }
 
-            // Legacy modifier support (name:type:optional, name:uuid:references)
             let modifiers = Set(parts.dropFirst(2))
+            if let unknown = modifiers.subtracting(["optional", "references", "cascade"]).sorted().first {
+                throw FieldParserError.unknownModifier(unknown)
+            }
+            let isReference = isRefType || modifiers.contains("references")
+            guard isReference || !modifiers.contains("cascade") else {
+                throw FieldParserError.cascadeWithoutReference(name)
+            }
 
             return ParsedField(
                 name: name,
                 type: type,
                 isOptional: optionalSuffix || modifiers.contains("optional"),
-                isReference: isRefType || modifiers.contains("references"),
-                isArray: arraySuffix
+                isReference: isReference,
+                isArray: arraySuffix,
+                cascades: modifiers.contains("cascade")
             )
         }
         guard Set(parsed.map(\.columnName)).count == parsed.count,
@@ -238,6 +250,8 @@ enum FieldParserError: Error, CustomStringConvertible {
     case invalidFormat(String)
     case unknownType(String)
     case invalidIdentifier(String)
+    case unknownModifier(String)
+    case cascadeWithoutReference(String)
 
     var description: String {
         switch self {
@@ -247,6 +261,10 @@ enum FieldParserError: Error, CustomStringConvertible {
             "Unknown type '\(t)'. Valid types: string, text, int, double, bool, date, json, data, uuid, reference"
         case .invalidIdentifier(let name):
             "Invalid or reserved identifier '\(name)'. Use a Swift identifier; model and app names must start with an uppercase letter."
+        case .unknownModifier(let modifier):
+            "Unknown modifier '\(modifier)'. Valid modifiers: optional, cascade (e.g. bio:text:optional, post:reference:cascade)"
+        case .cascadeWithoutReference(let name):
+            "'\(name)' is not a reference, so it has nothing to cascade from. Use \(name):reference:cascade."
         }
     }
 }

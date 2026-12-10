@@ -91,10 +91,14 @@ asks for.
 Fields are `name:type`, with the types `string`, `text`, `int`, `double`,
 `bool`, `date`, `uuid`, `json`, `data`, and `reference`. Add `?` for a column
 that can be NULL and `[]` for a Postgres array, and quote them in zsh:
-`'latency_ms:int?'`. Run `roost gen schema` or `roost gen resource` without a
-model name to be asked instead: the model, then each field's name, its type from
-a list you filter by typing, whether it is required or a list, and the model a
-reference points to. `gen resource` also asks what the resource serves, whether
+`'latency_ms:int?'`. `latency_ms:int:optional` means the same and needs no
+quotes. Add `:cascade` to a reference, as in `monitor:reference:cascade`, to
+delete a record with the one it points to; without it, PostgreSQL refuses to
+delete a record that others point to. Run `roost gen schema` or
+`roost gen resource` without a model name to be asked instead: the model, then
+each field's name, its type from a list you filter by typing, whether it is
+required or a list, the model a reference points to, and what deleting that
+model's record does. `gen resource` also asks what the resource serves, whether
 to write out the controller's actions, and, when the app has a `User` model,
 whether each record belongs to the signed-in user. Before writing anything, it
 shows the columns and the one-line command that generates the same files.

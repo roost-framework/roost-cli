@@ -60,19 +60,19 @@ struct GeneratorWizardTests {
     func schemaCommand() throws {
         let prompter = ScriptedPrompter([
             "check", "Monitor", "Check",
-            "monitor", "", "",
+            "monitor", "", "", "delete",
             "status", "string", "",
             "latency_ms", "int", "optional",
             "",
             "y",
         ])
         let answers = try #require(GeneratorWizard(prompter: prompter, project: app).schema())
-        #expect(answers == .init(name: "Check", fields: ["monitor:reference", "status:string", "latency_ms:int?"]))
-        #expect(answers.command("roost gen schema") == "roost gen schema Check monitor:reference status:string 'latency_ms:int?'")
+        #expect(answers == .init(name: "Check", fields: ["monitor:reference:cascade", "status:string", "latency_ms:int?"]))
+        #expect(answers.command("roost gen schema") == "roost gen schema Check monitor:reference:cascade status:string 'latency_ms:int?'")
         #expect(prompter.rejections.count == 2)
         #expect(prompter.unanswered.isEmpty)
         let recap = try #require(prompter.said.first)
-        #expect(recap.contains(#""monitor_id" UUID NOT NULL REFERENCES "monitors"("id")"#))
+        #expect(recap.contains(#""monitor_id" UUID NOT NULL REFERENCES "monitors"("id") ON DELETE CASCADE"#))
         #expect(recap.contains("latencyMs: Int?"))
         _ = try GenSchema.parse(answers.arguments)
     }
@@ -86,7 +86,7 @@ struct GeneratorWizardTests {
 
     @Test("A reference to another model is renamed after it")
     func referenceToOtherModel() throws {
-        let prompter = ScriptedPrompter(["Post", "owner", "ref", "User", "", "", "y"])
+        let prompter = ScriptedPrompter(["Post", "owner", "ref", "User", "", "", "", "y"])
         let answers = try #require(GeneratorWizard(prompter: prompter, project: app).schema())
         #expect(answers.fields == ["user:reference"])
         #expect(prompter.said.contains { $0.contains("the field is user") })
@@ -94,7 +94,7 @@ struct GeneratorWizardTests {
 
     @Test("A reference to a model not generated yet keeps its name, without asking for the model")
     func referenceToMissingModel() throws {
-        let prompter = ScriptedPrompter(["Post", "account_id", "", "optional", "", "y"])
+        let prompter = ScriptedPrompter(["Post", "account_id", "", "optional", "", "", "y"])
         let answers = try #require(GeneratorWizard(prompter: prompter, project: .init(models: [], hasLayout: true)).schema())
         #expect(answers.fields == ["account_id:reference?"])
         #expect(!prompter.questions.contains { $0.contains("point to") })

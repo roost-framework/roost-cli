@@ -3,6 +3,16 @@ import Testing
 
 @Suite("Field parser names")
 struct FieldParserTests {
+    @Test("A reference can delete its records with the one they point to")
+    func cascade() throws {
+        let fields = try FieldParser.parse(["monitor:reference:cascade", "owner:reference", "note:text:optional"])
+        #expect(fields[0].sqlDefinition == #""monitor_id" UUID NOT NULL REFERENCES "monitors"("id") ON DELETE CASCADE"#)
+        #expect(fields[1].sqlDefinition == #""owner_id" UUID NOT NULL REFERENCES "owners"("id")"#)
+        #expect(fields[2].isOptional)
+        #expect(throws: FieldParserError.self) { try FieldParser.parse(["title:string:cascade"]) }
+        #expect(throws: FieldParserError.self) { try FieldParser.parse(["monitor:reference:cascad"]) }
+    }
+
     // swift-roost's ControllerMacroTests checks the framework's copy of `pluralize`
     // against this same list, so the names generated code uses are the ones
     // `@Resource` expects.

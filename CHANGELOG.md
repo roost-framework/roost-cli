@@ -20,6 +20,15 @@
   or with `NO_COLOR` set, the app's output passes through unchanged.
 - The `[roost]` lines of `roost server` use the colours of the other commands:
   the prefix in orange, a failed build in red and a finished one in green.
+- A reference takes a `:cascade` modifier: `roost gen schema Check
+  monitor:reference:cascade` writes `ON DELETE CASCADE`, so deleting a monitor
+  deletes its checks. Without it, as before, PostgreSQL refuses to delete a
+  record that others point to. The questions of `gen schema` and
+  `gen resource` ask which one a reference wants.
+- A modifier the generators don't know, such as a misspelt `:cascad`, is an
+  error. It was ignored.
+- The README documents `name:type:optional`, which means the same as
+  `name:type?` and needs no quotes in zsh.
 - `roost server`, `roost migrate`, and `roost db` start no container when
   `DATABASE_URL` is set and the app is on swift-roost 3.1.0 or later, which
   connects to that URL. An app on an older framework ignores the variable, so

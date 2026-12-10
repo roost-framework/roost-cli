@@ -177,7 +177,14 @@ struct GeneratorWizard {
         case .reference:
             let fieldName = referenceName(for: name, used: used)
             let shape = choose("Is \(fieldName) required?", options: [Shape.required, .optional].map { Choice($0, $0.label) })
-            return "\(fieldName):reference\(shape.suffix)"
+            let model = toPascalCase(Self.referenceBase(of: fieldName))
+            let cascades = choose(
+                "When the \(model) is deleted",
+                options: [
+                    Choice(false, "refuse, while a record still points to it"),
+                    Choice(true, "delete the records that point to it"),
+                ])
+            return "\(fieldName):reference\(shape.suffix)\(cascades ? ":cascade" : "")"
         case .value(let type):
             let shape = choose("Is \(name) required?", options: Shape.allCases.map { Choice($0, $0.label) })
             return "\(name):\(type.rawValue)\(shape.suffix)"
