@@ -135,6 +135,41 @@ struct GeneratorContractTests {
         #expect(template.contains(#"<tr :for={todo in todos} :key={todo.id} id={"todo-\(todo.id)"}>"#))
     }
 
+    @Test("Generated auth resets a password by email with a hashed, expiring, single-use token")
+    func passwordReset() {
+        let routes = AuthTemplates.authRoutes()
+        for route in [#"GET("/reset", ResetPasswordController.self, .new)"#, #"POST("/reset", ResetPasswordController.self, .create)"#,
+                      #"GET("/reset/password", ResetPasswordController.self, .edit)"#, #"PUT("/reset/password", ResetPasswordController.self, .update)"#] {
+            #expect(routes.contains(route), "\(route)")
+        }
+        let controller = AuthTemplates.resetPasswordController()
+        // The same answer whether or not the account exists, and one answer for every rejected link.
+        #expect(controller.components(separatedBy: #"redirect(to: "/auth/login")"#).count == 3)
+        #expect(controller.contains(#"conn.putFlash(.info, "If that email exists, a reset link is on its way")"#))
+        #expect(controller.components(separatedBy: "invalidLink(conn)").count == 3)
+        #expect(controller.contains("UserNotifier(mailer: conn.mailer)"))
+        // The token travels in the query string and the form body, which the request log filters, not the path.
+        #expect(controller.contains(#"Roost.url("/auth/reset/password?token=")"#))
+        // A failed delivery gets the same redirect, and its log line holds no link or token.
+        #expect(controller.contains(#"logger.error("Password reset email not sent", metadata: ["error": "\(error)"])"#))
+        #expect(controller.components(separatedBy: "logger.").count == 2 && !controller.contains("print("))
+        let context = AuthTemplates.authHelper()
+        #expect(context.contains("static let resetLifetime: TimeInterval = 60 * 60"))
+        #expect(context.contains("record.token = Auth.sha256Hex(token)"))
+        #expect(context.contains("sentTo: user.email"))
+        #expect(context.contains("match.sentTo == user.email"))
+        #expect(context.contains(#"DELETE FROM "user_tokens" WHERE "user_id" = $1"#))
+        #expect(context.components(separatedBy: "Self.checkPassword(password, into: &errors)").count == 3)
+        let notifier = AuthTemplates.userNotifier(appName: "Probe")
+        #expect(notifier.contains(#"static let sender = "Probe <no-reply@example.com>""#))
+        #expect(notifier.contains(#"\(url)"#))
+        #expect(AuthTemplates.resetPasswordTemplate().contains(#"<.form action="/auth/reset/password" method="put">"#))
+        #expect(AuthTemplates.resetRequestTemplate().contains(#"<.form action="/auth/reset" method="post">"#))
+        let tests = AuthTemplates.resetPasswordTests(appName: "Probe")
+        #expect(tests.contains("app.mailbox.sentEmails"))
+        #expect(tests.contains("TestApp(Probe.self, repository: repo)"))
+    }
+
     @Test("Generated apps require the framework release, not the CLI release")
     func frameworkVersion() {
         let manifest = ProjectTemplates.packageSwift(appName: "Probe", includeDB: true, includeESW: true)

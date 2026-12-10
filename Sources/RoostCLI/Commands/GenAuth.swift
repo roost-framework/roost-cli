@@ -5,7 +5,7 @@ import Foundation
 struct GenAuth: AsyncParsableCommand {
     static let configuration = CommandConfiguration(
         commandName: "auth",
-        abstract: "Generate a complete authentication system (User, UserToken, registration and session controllers, requireAuth)"
+        abstract: "Generate a complete authentication system (User, UserToken, registration, session and password reset controllers, requireAuth)"
     )
 
     func run() async throws {
@@ -31,8 +31,19 @@ struct GenAuth: AsyncParsableCommand {
             ("\(source)/Views/auth/register.esw", AuthTemplates.registerTemplate()),
             ("\(source)/Views/auth/LoginView.swift", AuthTemplates.view(name: "LoginView", template: "login.esw")),
             ("\(source)/Views/auth/RegisterView.swift", AuthTemplates.view(name: "RegisterView", template: "register.esw")),
+            ("\(source)/Controllers/ResetPasswordController.swift", AuthTemplates.resetPasswordController()),
+            ("\(source)/Notifiers/UserNotifier.swift", AuthTemplates.userNotifier(appName: context.appName)),
+            ("\(source)/Views/auth/reset_request.esw", AuthTemplates.resetRequestTemplate()),
+            ("\(source)/Views/auth/reset_password.esw", AuthTemplates.resetPasswordTemplate()),
+            ("\(source)/Views/auth/ResetRequestView.swift", AuthTemplates.view(name: "ResetRequestView", template: "reset_request.esw")),
+            ("\(source)/Views/auth/ResetPasswordView.swift", AuthTemplates.resetPasswordView()),
+            ("Tests/\(context.appName)Tests/ResetPasswordTests.swift", AuthTemplates.resetPasswordTests(appName: context.appName)),
         ], in: context.root)
         try app.1.write(toFile: app.0, atomically: true, encoding: .utf8)
-        RoostUI.noora.success(.alert("Authentication generated and registered. Run 'roost migrate' then visit /auth/register."))
+        RoostUI.noora.success(.alert("""
+            Authentication generated and registered. Run 'roost migrate' then visit /auth/register. \
+            Set the sender of password reset emails in Notifiers/UserNotifier.swift. \
+            ResetPasswordTests uses the test database: run 'ROOST_ENV=test roost db setup' before 'swift test'.
+            """))
     }
 }

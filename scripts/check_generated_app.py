@@ -29,6 +29,8 @@ import urllib.request
 import uuid
 
 ROOT = Path(__file__).resolve().parents[1]
+# A reset token the server must leave out of its log.
+UNKNOWN_RESET_TOKEN = "unknown-reset-token-" + uuid.uuid4().hex
 
 
 def run(args, *, cwd=ROOT, env=None, log=None, succeeds=True):
@@ -197,7 +199,15 @@ def check_http(base):
     alice.request("/auth/login", form={"email": "alice@example.test", "password": "wrong", "_csrf_token": token}, status=422)
     alice.request("/auth/login", form={"email": "alice@example.test", "password": "swift-roost-password", "_csrf_token": token}, status=303)
     alice.request(location)
-    print("HTTP: auth, CSRF, flash, forms, JSON, updates, two-user isolation, second resource and live page passed.", flush=True)
+    # Password reset answers alike for an unknown address. The generated tests follow the mailed link.
+    reset = Browser(base)
+    token = reset.csrf("/auth/reset")
+    _, known = reset.request("/auth/reset", form={"email": "alice@example.test", "_csrf_token": token}, status=303)
+    _, unknown = reset.request("/auth/reset", form={"email": "nobody@example.test", "_csrf_token": token}, status=303)
+    assert known["Location"] == unknown["Location"] == "/auth/login"
+    _, rejected = reset.request("/auth/reset/password?token=" + UNKNOWN_RESET_TOKEN, status=303)
+    assert rejected["Location"] == "/auth/reset"
+    print("HTTP: auth, CSRF, flash, forms, JSON, updates, two-user isolation, second resource, live page and password reset passed.", flush=True)
 
 
 def prepare(cli, workspace):
@@ -284,7 +294,8 @@ def main():
         with socket.socket() as probe:
             probe.bind(("127.0.0.1", 0))
             port = probe.getsockname()[1]
-        env.update(ROOST_HOST="127.0.0.1", ROOST_PORT=str(port))
+        # Links in emails need the public address in production.
+        env.update(ROOST_HOST="127.0.0.1", ROOST_PORT=str(port), ROOST_URL=f"http://127.0.0.1:{port}")
         with (workspace / "server.log").open("w") as output:
             server = subprocess.Popen([str(executable)], cwd=runtime, env=env, stdout=output, stderr=subprocess.STDOUT)
             for _ in range(100):
@@ -296,6 +307,8 @@ def main():
                         raise RuntimeError((workspace / "server.log").read_text())
                     time.sleep(0.1)
             check_http(f"http://127.0.0.1:{port}")
+        log = (workspace / "server.log").read_text()
+        assert "GET /auth/reset/password" in log and UNKNOWN_RESET_TOKEN not in log, "The request log holds a reset token"
         run([executable, "migrate", "down", "--step", "2"], cwd=runtime, env=env, log=workspace / "rollback.log")
         status = run([executable, "migrate", "status"], cwd=runtime, env=env, log=workspace / "rollback-status.log")
         assert len(re.findall(r"^ *Pending ", status, re.M)) == 2, status
