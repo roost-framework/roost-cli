@@ -59,6 +59,17 @@ enum ProjectDiscovery {
             .appending("/Migrations")
     }
 
+    /// Where the app's swift-roost comes from: the checkout the generated Package.swift's
+    /// variables name, or the release in Package.resolved. `nil` before the first resolve.
+    static func frameworkSource(
+        root: String, environment: [String: String] = ProcessInfo.processInfo.environment
+    ) -> String? {
+        if let checkout = environment["ROOST_FRAMEWORK_PATH"] ?? environment["ROOST_ECOSYSTEM_PATH"].map({ "\($0)/Roost" }) {
+            return "the checkout at \(checkout)"
+        }
+        return resolvedFrameworkVersion(root: root, environment: environment).map { "swift-roost \($0)" }
+    }
+
     /// The swift-roost release in the app's Package.resolved. `nil` before the first
     /// resolve and for a local checkout, which has no version. SwiftPM keeps a remote
     /// pin after the app switches to a checkout, so the generated Package.swift's

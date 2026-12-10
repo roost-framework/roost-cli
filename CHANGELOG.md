@@ -20,6 +20,9 @@
   or with `NO_COLOR` set, the app's output passes through unchanged.
 - The `[roost]` lines of `roost server` use the colours of the other commands:
   the prefix in orange, a failed build in red and a finished one in green.
+- `roost server` says which swift-roost the app builds against, a release or
+  a checkout: a terminal without `ROOST_FRAMEWORK_PATH` went back to the
+  release without a word.
 - A reference takes a `:cascade` modifier: `roost gen schema Check
   monitor:reference:cascade` writes `ON DELETE CASCADE`, so deleting a monitor
   deletes its checks. Without it, as before, PostgreSQL refuses to delete a

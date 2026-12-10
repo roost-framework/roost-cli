@@ -103,6 +103,11 @@ struct Build: AsyncParsableCommand {
         }
         sigintSource.resume()
 
+        // A terminal without ROOST_FRAMEWORK_PATH builds against the release, with nothing else to show it.
+        if let framework = ProjectDiscovery.frameworkSource(root: root) {
+            RoostUI.log("Framework: \(framework)")
+        }
+
         // Initial build
         RoostUI.log("Building...")
         let startTime = CFAbsoluteTimeGetCurrent()
