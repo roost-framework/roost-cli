@@ -288,7 +288,9 @@ def main():
             runtime = Path(tempfile.mkdtemp(prefix="release-", dir=workspace))
             shutil.copy2(executable, runtime / "app")
             shutil.copytree(app / "Public", runtime / "Public", dirs_exist_ok=True)
-            shutil.copytree(app / "Sources/Migrations", runtime / "Sources/Migrations", dirs_exist_ok=True)
+            # A new app's migrations are Swift, compiled into the binary; an app without a registry reads SQL files.
+            if (app / "Sources/Migrations").exists():
+                shutil.copytree(app / "Sources/Migrations", runtime / "Sources/Migrations", dirs_exist_ok=True)
             executable = runtime / "app"
             env["ROOST_ENV"] = "prod"
         with socket.socket() as probe:
