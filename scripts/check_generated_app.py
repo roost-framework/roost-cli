@@ -311,7 +311,8 @@ def main():
         assert "GET /auth/reset/password" in log and UNKNOWN_RESET_TOKEN not in log, "The request log holds a reset token"
         run([executable, "migrate", "down", "--step", "2"], cwd=runtime, env=env, log=workspace / "rollback.log")
         status = run([executable, "migrate", "status"], cwd=runtime, env=env, log=workspace / "rollback-status.log")
-        assert len(re.findall(r"^ *Pending ", status, re.M)) == 2, status
+        # Roost 2.6 prints "  Pending  <id>  <name>"; with Spectro 4 the line is "<id>  pending".
+        assert len(re.findall(r"^ *Pending |^\S+ +pending *$", status, re.M)) == 2, status
         run([executable, "migrate", "up"], cwd=runtime, env=env, log=workspace / "remigrate.log")
         print("Compiled app migration rollback and reapply passed.", flush=True)
     finally:
