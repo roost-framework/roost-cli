@@ -1,7 +1,13 @@
 # Changelog
 
-## Unreleased
+## 3.4.0 — 2026-12-10
 
+`roost gen` offers the generators and asks for what each needs, with the
+fields in a table and a preview of the files before it writes them, and
+`gen live` routes its page with `live(...)`. Generated apps move to
+swift-roost 3.2.0.
+
+- Generated apps depend on swift-roost 3.2.0 or later.
 - `roost gen` alone offers the generators in a list filtered by typing, and
   runs the one chosen. It printed the help.
 - `gen live`, `gen html`, `gen json` and `gen context` ask for the model, its
