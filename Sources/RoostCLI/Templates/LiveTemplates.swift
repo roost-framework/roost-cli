@@ -9,13 +9,6 @@ enum LiveTemplates {
         let plural = toLowerFirst(pluralName)
         let context = "\(pluralName)Context"
         let scoped = scopeKey != nil
-        let route = scoped ? """
-            static let route = LiveRoute(\(pluralName)Live(), path: "/_live/\(plural)") { conn in
-                    _ = try \(context)(conn)
-                }
-            """ : """
-            static let route = LiveRoute(\(pluralName)Live(), path: "/_live/\(plural)")
-            """
         let mount = scoped ? """
             let records = try \(context)(conn)
                     return try await State(userID: records.\(plural).owner, \(plural): records.list())
@@ -30,10 +23,11 @@ enum LiveTemplates {
         return """
         import Roost
 
-        /// The live \(plural) index. `\(name)Controller.index` renders it; `route` is registered in App.swift.
+        /// The live \(plural) index, which App.swift routes with `live("/\(plural)", \(pluralName)Live())`.
+        /// To update open pages from a context or a job, give the page an `Info` type and
+        /// its `topics`, and broadcast to them: see "Update open pages from the server"
+        /// in Roost's live pages guide.
         struct \(pluralName)Live: LivePage {
-            \(route)
-
             struct State: Sendable {\(scoped ? "\n        let userID: UUID" : "")
                 var \(plural): [\(name)]
                 var form = FormValues([:])
@@ -77,6 +71,13 @@ enum LiveTemplates {
             }
         }
         """
+    }
+
+    /// The route that serves the page. Inside a scope, `requireAuth()` runs on the page and
+    /// on its stream and events.
+    static func registration(pluralName: String, scopeKey: String?) -> String {
+        let route = "live(\"/\(toLowerFirst(pluralName))\", \(pluralName)Live(), title: \"\(humanize(pluralName))\")"
+        return scopeKey == nil ? route : "scope(\"/\", through: [requireAuth()]) { \(route) }"
     }
 
     static func liveView(name: String, pluralName: String) -> String {

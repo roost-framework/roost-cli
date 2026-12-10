@@ -49,9 +49,10 @@ struct GenResource: AsyncParsableCommand {
             throw ValidationError("--bare applies to the HTML controller; drop --json and --model-only.")
         }
         let context = try resolveProject()
+        // The generated controller uses @Resource(except:), which 3.1.0 added.
         if live, let resolved = ProjectDiscovery.resolvedFrameworkVersion(root: context.root),
-           isVersion(resolved, olderThan: "2.3.0") {
-            throw ValidationError("Live pages need swift-roost 2.3.0 or later; this app resolved \(resolved). Run 'swift package update swift-roost' first.")
+           isVersion(resolved, olderThan: "3.1.0") {
+            throw ValidationError("Generated live pages need swift-roost 3.1.0 or later; this app resolved \(resolved). Run 'swift package update swift-roost' first.")
         }
         try FieldParser.validateTypeName(name)
         let parsedFields = try FieldParser.parse(fields)
@@ -74,7 +75,6 @@ struct GenResource: AsyncParsableCommand {
             ("Tests/\(context.appName)Tests/\(name)InputTests.swift", GeneratorTemplates.inputTests(appName: context.appName, name: name, pluralName: plural, fields: parsedFields)),
         ]
         var registrations: [String] = []
-        var services: [String] = []
         if !modelOnly {
             if !json {
                 guard FileManager.default.fileExists(atPath: "\(context.root)/\(source)/Views/layout.esw") else {
@@ -95,8 +95,7 @@ struct GenResource: AsyncParsableCommand {
                         ("\(source)/Views/\(table)/\(plural)LiveView.swift", LiveTemplates.liveView(name: name, pluralName: plural)),
                         ("\(source)/Views/\(table)/index.live.hesw", LiveTemplates.liveTemplate(name: name, pluralName: plural, fields: parsedFields)),
                     ]
-                    registrations.append("\(plural)Live.route.routes")
-                    services.append("\(plural)Live.route,")
+                    registrations.append(LiveTemplates.registration(pluralName: plural, scopeKey: scope))
                 } else {
                     files.append(("\(source)/Views/\(table)/index.esw", GeneratorTemplates.listTemplate(name: name, fields: parsedFields)))
                 }
@@ -107,7 +106,7 @@ struct GenResource: AsyncParsableCommand {
                 registrations.append(GeneratorTemplates.jsonRegistration(name: name, pluralName: plural))
             }
         }
-        let app = try ProjectEditor.registeredApp(in: context, routes: registrations, services: services)
+        let app = try ProjectEditor.registeredApp(in: context, routes: registrations)
         try FileCreator.create(files, in: context.root)
         if !registrations.isEmpty { try app.1.write(toFile: app.0, atomically: true, encoding: .utf8) }
         RoostUI.noora.success(.alert("Resource \(.primary(name)) generated and registered. Run 'roost migrate', or 'roost db setup' if the database doesn't exist yet, then 'swift test'."))

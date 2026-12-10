@@ -269,17 +269,13 @@ enum GeneratorTemplates {
             "    // Every action needs a signed-in user, whose ID scopes the context's queries.",
             "    static let plugs: [ActionPlug<Action>] = [.plug(requireAuth())]",
         ]
-        // A live index loads its records in the live page's mount.
-        let index = liveIndex ? """
-                func index() async throws -> Connection {
-                    try await \(pluralName)Live.route.render(conn, title: "\(humanize(pluralName))")
-                }
-            """ : """
+        // A live page serves the list, so the controller has no index.
+        let index = liveIndex ? [] : ["""
                 func index() async throws -> Connection {
                     try await conn.render(\(pluralName)IndexView(\(plural): context.list()), title: "\(humanize(pluralName))")
                 }
-            """
-        let actions = bare ? (liveIndex ? [index] : []) : [index, """
+            """]
+        let actions = bare ? [] : index + ["""
                 func new() throws -> Connection {
                     try conn.render(\(name)NewView(), title: "New \(human)")
                 }
@@ -328,11 +324,12 @@ enum GeneratorTemplates {
             /// go back to the convention.
             """
         let body = [plugs.joined(separator: "\n")].filter { !$0.isEmpty } + actions
+        let list = liveIndex ? "\n/// The list is the live page `\(pluralName)Live`, so there is no `index`." : ""
         return """
         import Roost
 
-        \(doc)
-        @Resource
+        \(doc)\(list)
+        @Resource\(liveIndex ? "(except: [.index])" : "")
         struct \(name)Controller {\(body.isEmpty ? "" : "\n" + body.joined(separator: "\n\n") + "\n")}
 
         """

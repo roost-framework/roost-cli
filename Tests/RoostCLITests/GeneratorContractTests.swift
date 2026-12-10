@@ -116,12 +116,21 @@ struct GeneratorContractTests {
         }
     }
 
-    @Test("A live resource's index renders its live page, which checks its owner on every event")
+    @Test("A live resource's list is a routed live page, which checks its owner on every event")
     func live() throws {
         let fields = try FieldParser.parse(["title:string", "done:bool", "score:double"])
         let controller = GeneratorTemplates.htmlController(name: "Todo", pluralName: "Todos", scopeKey: "user_id", liveIndex: true)
-        #expect(controller.contains(#"try await TodosLive.route.render(conn, title: "Todos")"#))
+        #expect(controller.contains("@Resource(except: [.index])\nstruct TodoController {"))
+        #expect(!controller.contains("func index()"))
         #expect(!controller.contains("TodosIndexView"))
+        #expect(GeneratorTemplates.htmlController(name: "Todo", pluralName: "Todos", liveIndex: true, bare: true)
+            .contains("@Resource(except: [.index])\nstruct TodoController {}"))
+        #expect(GeneratorTemplates.htmlController(name: "Todo", pluralName: "Todos").contains("@Resource\nstruct TodoController {"))
+        // App.swift routes the page with live(...), so the app runs it and broadcasts reach it.
+        #expect(LiveTemplates.registration(pluralName: "Todos", scopeKey: "user_id")
+            == #"scope("/", through: [requireAuth()]) { live("/todos", TodosLive(), title: "Todos") }"#)
+        #expect(LiveTemplates.registration(pluralName: "Todos", scopeKey: nil) == #"live("/todos", TodosLive(), title: "Todos")"#)
+        #expect(!LiveTemplates.livePage(name: "Todo", pluralName: "Todos", scopeKey: "user_id").contains("LiveRoute"))
         let page = LiveTemplates.livePage(name: "Todo", pluralName: "Todos", scopeKey: "user_id")
         #expect(page.contains("guard context.todos.owner == state.userID else { throw LiveError.unauthorized }"))
         #expect(page.contains("FormValues(values).decode(TodosContext.permitted)"))

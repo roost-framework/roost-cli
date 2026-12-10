@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased
+
+- `roost gen live` routes the page with `live("/tasks", TasksLive())`, inside
+  a `requireAuth()` scope for a `--scope` resource. It wrote a `LiveRoute` by
+  hand, which the app didn't run as its own and which no broadcast reached, so
+  a context or a job could not update an open page. The controller is
+  `@Resource(except: [.index])`, without the `index` action that rendered the
+  page, and nothing is added to `services`. Generated live pages need
+  swift-roost 3.1.0 or later.
+
 ## 3.3.0 — 2026-12-10
 
 `roost build` and `roost server` show a failed build as its errors, and

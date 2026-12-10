@@ -83,10 +83,11 @@ names the app's public address.
 but its index is a live page, like `mix phx.gen.live`: the list, a create form
 validated as you type, and delete, without page reloads. Show, new, and edit stay
 ordinary pages, and the live forms post to `TaskController` when JavaScript is
-unavailable. The page, `Live/TasksLive.swift`, is registered in App.swift's
-`routes` and `services`. Live pages need swift-roost 2.3.0 or later; apps created
-before this release also need a `// roost:services` marker, which the generator
-asks for.
+unavailable. App.swift's `routes` serve the page, `Live/TasksLive.swift`, with
+`live("/tasks", TasksLive())`, so the app runs it and a broadcast from a
+context or a job reaches it once the page declares its topics. The controller
+is `@Resource(except: [.index])`: the page is the list. Generated live pages
+need swift-roost 3.1.0 or later.
 
 Fields are `name:type`, with the types `string`, `text`, `int`, `double`,
 `bool`, `date`, `uuid`, `json`, `data`, and `reference`. Add `?` for a column
