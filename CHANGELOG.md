@@ -23,6 +23,8 @@
 - `roost server` says which swift-roost the app builds against, a release or
   a checkout: a terminal without `ROOST_FRAMEWORK_PATH` went back to the
   release without a word.
+- `gen auth` and `gen resource` end by naming `roost db setup` for an app
+  whose database doesn't exist yet, as well as `roost migrate`.
 - A reference takes a `:cascade` modifier: `roost gen schema Check
   monitor:reference:cascade` writes `ON DELETE CASCADE`, so deleting a monitor
   deletes its checks. Without it, as before, PostgreSQL refuses to delete a

@@ -110,6 +110,6 @@ struct GenResource: AsyncParsableCommand {
         let app = try ProjectEditor.registeredApp(in: context, routes: registrations, services: services)
         try FileCreator.create(files, in: context.root)
         if !registrations.isEmpty { try app.1.write(toFile: app.0, atomically: true, encoding: .utf8) }
-        RoostUI.noora.success(.alert("Resource \(.primary(name)) generated and registered. Run 'roost migrate' then 'swift test'."))
+        RoostUI.noora.success(.alert("Resource \(.primary(name)) generated and registered. Run 'roost migrate', or 'roost db setup' if the database doesn't exist yet, then 'swift test'."))
     }
 }

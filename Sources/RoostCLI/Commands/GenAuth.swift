@@ -41,7 +41,8 @@ struct GenAuth: AsyncParsableCommand {
         ], in: context.root)
         try app.1.write(toFile: app.0, atomically: true, encoding: .utf8)
         RoostUI.noora.success(.alert("""
-            Authentication generated and registered. Run 'roost migrate' then visit /auth/register. \
+            Authentication generated and registered. Run 'roost migrate', or 'roost db setup' if the \
+            database doesn't exist yet, then visit /auth/register. \
             Set the sender of password reset emails in Notifiers/UserNotifier.swift. \
             ResetPasswordTests uses the test database: run 'ROOST_ENV=test roost db setup' before 'swift test'.
             """))
