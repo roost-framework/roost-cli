@@ -117,10 +117,7 @@ enum GeneratorTemplates {
                 }
 
                 func get(_ id: UUID) async throws -> \(name) {
-                    guard let record = try await repo.get(\(name).self, id: id) else {
-                        throw NexusHTTPError(.notFound, message: "\(name) not found")
-                    }
-                    return record
+                    try await repo.getOrFail(\(name).self, id: id)
                 }
 
                 func create(_ changes: Changes<\(name)>) async throws -> \(name) {

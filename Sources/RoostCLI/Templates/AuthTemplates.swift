@@ -433,7 +433,7 @@ enum AuthTemplates {
                     let form = try conn.permit(Credentials.self)
                     let (user, token) = try await AccountsContext(repo: conn.repo()).register(
                         email: form.email, password: form.password)
-                    return conn.loginUser(user, token: token).0.putFlash(.info, "Account created").redirect(to: "/")
+                    return conn.loginUser(user, token: token).putFlash(.info, "Account created").redirectAfterLogin()
                 } catch let errors as ValidationErrors {
                     let message = errors.fieldErrors.sorted { $0.key < $1.key }.flatMap { $0.value }.joined(separator: ". ")
                     return try conn.render(RegisterView(email: email, error: message), title: "Register", status: .unprocessableContent)
@@ -471,7 +471,7 @@ enum AuthTemplates {
                         email: form.email, password: form.password) else {
                     return try conn.render(LoginView(email: email, error: "Invalid email or password"), title: "Log in", status: .unprocessableContent)
                 }
-                return conn.loginUser(user, token: token).0.putFlash(.info, "Logged in").redirect(to: "/")
+                return conn.loginUser(user, token: token).putFlash(.info, "Logged in").redirectAfterLogin()
             }
 
             static func delete(_ conn: Connection) async throws -> Connection {

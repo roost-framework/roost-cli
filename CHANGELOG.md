@@ -7,6 +7,14 @@ swift-roost 3.0.0.
 
 - Generated apps depend on swift-roost 3.0.0 or later, which requires Spectro
   4.1, and on ESW 1.9.0 or later.
+- `gen auth` ends the login and registration actions with
+  `conn.redirectAfterLogin()`, new in swift-roost 3.0.0: someone `requireAuth()`
+  sent to the login page returns to the page they asked for, and anyone else
+  goes to the app's `signedInPath`, `/` by default. The actions redirected to
+  `/`.
+- A context generated without `--scope` reads a record with `repo.getOrFail`,
+  whose error swift-roost 3.0.0 answers with a 404, where it threw an HTTP
+  error itself.
 - `roost migrate` builds the app quietly and runs its executable directly, so
   SwiftPM's output no longer comes first; it is printed only when the build
   fails. On a terminal, with an app on swift-roost 3.0.0 or later, `up` and
