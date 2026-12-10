@@ -9,11 +9,12 @@ struct GenLive: AsyncParsableCommand {
             LivePage: the list, a create form validated as you type, and delete, without
             page reloads. Show, new, and edit stay ordinary pages, and the live forms post
             to the controller when JavaScript is unavailable.
+            Without a model name, asks for the model and its fields in the terminal.
             """
     )
 
-    @Argument(help: "Model name in PascalCase (e.g. Post)")
-    var name: String
+    @Argument(help: "Model name in PascalCase (e.g. Post). Leave it out to be asked.")
+    var name: String?
 
     @Argument(help: "Fields in name:type format (e.g. title:string body:text published:bool)")
     var fields: [String] = []
@@ -22,6 +23,14 @@ struct GenLive: AsyncParsableCommand {
     var scope: String?
 
     func run() async throws {
+        guard let name else {
+            guard scope == nil else {
+                throw ValidationError("Pass the model name with --scope, or leave --scope out to be asked.")
+            }
+            let wizard = try GeneratorWizard.inTerminal(try resolveProject(), example: "roost gen live Post title:string")
+            guard let answers = wizard.answers(for: .live) else { return }
+            return try await GenLive.parse(answers.arguments).run()
+        }
         // Parsed, not built with GenResource(): unparsed flags can't be read.
         var resource = try GenResource.parse([name] + fields + (scope.map { ["--scope", $0] } ?? []))
         resource.live = true

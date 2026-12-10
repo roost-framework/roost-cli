@@ -39,7 +39,7 @@ struct GenResource: AsyncParsableCommand {
                 throw ValidationError("Pass the model name with these options, or leave the options out to be asked.")
             }
             let wizard = try GeneratorWizard.inTerminal(try resolveProject(), example: "roost gen resource Post title:string")
-            guard let answers = wizard.resource() else { return }
+            guard let answers = wizard.answers(for: .resource) else { return }
             return try await GenResource.parse(answers.arguments).run()
         }
         guard [json, both, modelOnly].filter({ $0 }).count <= 1 else {

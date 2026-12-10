@@ -2,8 +2,8 @@ import ArgumentParser
 import Foundation
 @preconcurrency import Noora
 
-/// Asks for what `roost gen schema` and `roost gen resource` need when they run
-/// in a terminal without a model name.
+/// Asks for what a generator needs when it runs in a terminal without a model
+/// name, and offers the generators when `roost gen` runs alone.
 ///
 /// The answers become the arguments of the one-line command, which the command
 /// then parses and runs, so both forms go through the same checks and write the
@@ -95,6 +95,43 @@ struct GeneratorWizard {
         }
     }
 
+    /// A generator, as `roost gen` offers it when it runs alone.
+    enum Generator: String, CaseIterable {
+        case resource, live, html, json, schema, context, migration, auth, dockerfile
+
+        var summary: String {
+            switch self {
+            case .resource: "a model with its table, its queries, and pages or an API"
+            case .live: "a model whose list updates in the browser without reloads"
+            case .html: "a model with pages rendered from templates"
+            case .json: "a model with an API"
+            case .schema: "a model and its table, nothing else"
+            case .context: "the queries and writes of a model"
+            case .migration: "an empty SQL file for a change to the database"
+            case .auth: "sign-up, login and password reset"
+            case .dockerfile: "an image for production"
+            }
+        }
+
+        /// Its name, then what it writes. No name is part of another's label, so
+        /// typing a name filters the list down to that generator.
+        var label: String { rawValue.padding(toLength: 12, withPad: " ", startingAt: 0) + summary }
+    }
+
+    /// What a wizard asks after the model: a resource asks what it serves, the others have it fixed.
+    enum Flow {
+        case schema, resource, live, html, json, context
+
+        var command: String { "roost gen \(self)" }
+
+        var steps: [String] {
+            switch self {
+            case .schema, .json: ["Model", "Fields", "Preview"]
+            case .resource, .live, .html, .context: ["Model", "Fields", "Options", "Preview"]
+            }
+        }
+    }
+
     let prompter: any Prompter
     let project: Project
 
@@ -103,34 +140,73 @@ struct GeneratorWizard {
     /// - Parameter example: A one-line command, shown when there is no terminal to ask in.
     static func inTerminal(_ context: ProjectContext, example: String) throws -> GeneratorWizard {
         guard Terminal.isInteractive() else {
-            throw ValidationError("Missing the model name, as in '\(example)'. Without one, the command asks for the model and its fields, which needs a terminal.")
+            throw ValidationError("Missing the name, as in '\(example)'. Without one, the command asks for what it needs, which needs a terminal.")
         }
         return GeneratorWizard(prompter: NooraPrompter(noora: RoostUI.noora), project: Project(context))
     }
 
     // MARK: - Commands
 
-    /// The arguments of `roost gen schema`, or nil when the user declines to generate them.
-    func schema() -> Answers? {
-        let answers = Answers(name: modelName(), fields: fields())
-        return confirm(answers, command: "roost gen schema") ? answers : nil
+    /// The generator to run when `roost gen` is given none.
+    func generator() -> Generator {
+        prompter.choose(
+            "What do you want to generate?", hint: "Type to filter.", filter: true,
+            options: Generator.allCases.map { Choice($0, $0.label) })
     }
 
+    /// The arguments of `roost gen schema`, or nil when the user declines to generate them.
+    func schema() -> Answers? { answers(for: .schema) }
+
     /// The arguments of `roost gen resource`, or nil when the user declines to generate them.
-    func resource() -> Answers? {
-        var answers = Answers(name: modelName(), fields: fields())
-        answers.options = resourceOptions(for: answers)
-        return confirm(answers, command: "roost gen resource") ? answers : nil
+    func resource() -> Answers? { answers(for: .resource) }
+
+    /// The arguments of a generator's one-line command, or nil when the user declines to generate them.
+    ///
+    /// Each stage starts by saying where it is among the flow's steps.
+    func answers(for flow: Flow) -> Answers? {
+        announce(flow, step: "Model")
+        // A context is written for a model that exists; the others write the model.
+        let name = modelName(existing: flow == .context)
+        announce(flow, step: "Fields")
+        var answers = Answers(name: name, fields: fields())
+        if flow.steps.contains("Options") {
+            announce(flow, step: "Options")
+            answers.options = options(for: flow, answers: answers)
+        }
+        announce(flow, step: "Preview")
+        return confirm(answers, command: flow.command) ? answers : nil
+    }
+
+    /// The flow's steps on one line, with the current one marked: `roost gen live  Model › [Fields] › Options › Preview`.
+    static func header(_ flow: Flow, step: String, paint: Paint = { _, text in text }) -> String {
+        let steps = flow.steps.map { $0 == step ? paint(.brand, "[\($0)]") : paint(.muted, $0) }
+        return "\(paint(.brand, flow.command))  " + steps.joined(separator: paint(.muted, " › "))
+    }
+
+    private func announce(_ flow: Flow, step: String) {
+        prompter.say("\n" + Self.header(flow, step: step, paint: RoostUI.paint))
     }
 
     // MARK: - Questions
 
-    func modelName() -> String {
-        prompter.ask("Model name", hint: "Singular and in PascalCase, like Check or BlogPost.") { input in
+    /// What an empty migration changes, which names its file.
+    func migrationName() -> String {
+        prompter.ask("What does the migration do?", hint: "In PascalCase, like AddSlugToPosts.") { input in
+            (try? FieldParser.validateTypeName(input)) == nil
+                ? "Start with a capital letter and use letters and digits only, like AddSlugToPosts." : nil
+        }
+    }
+
+    /// - Parameter existing: Whether the model is one the app has, as for a context, or a new one.
+    func modelName(existing: Bool = false) -> String {
+        if existing, !project.models.isEmpty {
+            return choose("Which model?", hint: "Type to filter.", filter: true, options: project.models.map { Choice($0, $0) })
+        }
+        return prompter.ask("Model name", hint: "Singular and in PascalCase, like Check or BlogPost.") { input in
             if (try? FieldParser.validateTypeName(input)) == nil {
                 return "Start with a capital letter and use letters and digits only, like Check or BlogPost."
             }
-            if project.models.contains(input) {
+            if !existing, project.models.contains(input) {
                 return "Models/\(input).swift already exists."
             }
             return nil
@@ -210,20 +286,34 @@ struct GeneratorWizard {
         return renamed
     }
 
-    func resourceOptions(for answers: Answers) -> [String] {
-        let outputs = Output.allCases.filter { project.hasLayout || ($0 != .html && $0 != .both) }
-        let output = choose(
-            "What should \(answers.name) serve?",
-            hint: project.hasLayout ? nil : "HTML pages need Views/layout.esw, which this app doesn't have.",
-            options: outputs.map { Choice($0, $0.label) }
-        )
-        var options = output.flag.map { [$0] } ?? []
-        if output == .html || output == .both,
+    func resourceOptions(for answers: Answers) -> [String] { options(for: .resource, answers: answers) }
+
+    /// The options of the flow's command: what a resource serves, whether its actions
+    /// are written out, and whether its records belong to the signed-in user.
+    func options(for flow: Flow, answers: Answers) -> [String] {
+        let output: Output
+        switch flow {
+        case .resource:
+            let outputs = Output.allCases.filter { project.hasLayout || ($0 != .html && $0 != .both) }
+            output = choose(
+                "What should \(answers.name) serve?",
+                hint: project.hasLayout ? nil : "HTML pages need Views/layout.esw, which this app doesn't have.",
+                options: outputs.map { Choice($0, $0.label) }
+            )
+        case .live, .html: output = .html
+        case .json: output = .json
+        case .schema, .context: output = .modelOnly
+        }
+        var options = flow == .resource ? (output.flag.map { [$0] } ?? []) : []
+        // `gen live` always writes its actions out, and `gen json` has none to write.
+        if flow == .resource || flow == .html, output == .html || output == .both,
            !prompter.confirm("Write out the controller's seven actions, so you can change them?", default: true) {
             options.append("--bare")
         }
+        // `gen html` and `gen json` take no --scope: a scoped resource comes from `gen resource` or `gen live`.
+        let scopes = flow == .live || flow == .context || (flow == .resource && output != .modelOnly)
         let ownsUser = ((try? FieldParser.parse(answers.fields)) ?? []).contains { $0.columnName == "user_id" }
-        if output != .modelOnly, project.models.contains("User"), !ownsUser,
+        if scopes, project.models.contains("User"), !ownsUser,
            prompter.confirm("Does each \(answers.name) belong to the signed-in user?", default: false) {
             options += ["--scope", "user_id"]
         }

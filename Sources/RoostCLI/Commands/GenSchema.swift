@@ -19,7 +19,7 @@ struct GenSchema: AsyncParsableCommand {
         let context = try resolveProject()
         guard let name else {
             let wizard = try GeneratorWizard.inTerminal(context, example: "roost gen schema Donut name:string")
-            guard let answers = wizard.schema() else { return }
+            guard let answers = wizard.answers(for: .schema) else { return }
             return try await GenSchema.parse(answers.arguments).run()
         }
         try FieldParser.validateTypeName(name)

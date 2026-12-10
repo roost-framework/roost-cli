@@ -71,7 +71,13 @@ struct GeneratorWizardTests {
         #expect(answers.command("roost gen schema") == "roost gen schema Check monitor:reference:cascade status:string 'latency_ms:int?'")
         #expect(prompter.rejections.count == 2)
         #expect(prompter.unanswered.isEmpty)
-        let recap = try #require(prompter.said.first)
+        // Each stage says where it is among the steps.
+        #expect(prompter.said.filter { $0.contains("roost gen schema  ") } == [
+            "\nroost gen schema  [Model] › Fields › Preview",
+            "\nroost gen schema  Model › [Fields] › Preview",
+            "\nroost gen schema  Model › Fields › [Preview]",
+        ])
+        let recap = try #require(prompter.said.first { $0.contains("table:") })
         #expect(recap.contains(#""monitor_id" UUID NOT NULL REFERENCES "monitors"("id") ON DELETE CASCADE"#))
         #expect(recap.contains("latencyMs: Int?"))
         _ = try GenSchema.parse(answers.arguments)
@@ -114,12 +120,61 @@ struct GeneratorWizardTests {
         let json = ScriptedPrompter(["Todo", "title", "", "", "", "JSON", "y", "y"])
         let answers = try #require(GeneratorWizard(prompter: json, project: app).resource())
         #expect(answers.arguments == ["Todo", "title:string", "--json", "--scope", "user_id"])
-        #expect(json.said.first?.contains(#""user_id" UUID NOT NULL REFERENCES "users"("id")"#) == true)
+        #expect(json.said.contains { $0.contains(#""user_id" UUID NOT NULL REFERENCES "users"("id")"#) })
         let command = try GenResource.parse(answers.arguments)
         #expect(command.json && command.scope == "user_id")
 
         let bare = ScriptedPrompter(["Todo", "", "HTML pages", "n", "n", "y"])
         #expect(GeneratorWizard(prompter: bare, project: app).resource()?.options == ["--bare"])
+    }
+
+    @Test("roost gen alone offers the generators, and typing a name leaves that one")
+    func generatorMenu() {
+        for generator in GeneratorWizard.Generator.allCases {
+            let prompter = ScriptedPrompter([generator.rawValue])
+            #expect(GeneratorWizard(prompter: prompter, project: app).generator() == generator)
+            #expect(GeneratorWizard.Generator.allCases.filter { $0.label.localizedCaseInsensitiveContains(generator.rawValue) } == [generator])
+        }
+    }
+
+    @Test("Each generator asks only for the options its command takes")
+    func flows() throws {
+        // A live resource writes its actions out and can belong to the signed-in user.
+        let live = ScriptedPrompter(["Check", "status", "", "", "", "y", "y"])
+        let liveAnswers = try #require(GeneratorWizard(prompter: live, project: app).answers(for: .live))
+        #expect(liveAnswers.arguments == ["Check", "status:string", "--scope", "user_id"])
+        #expect(liveAnswers.command("roost gen live") == "roost gen live Check status:string --scope user_id")
+        #expect(!live.questions.contains { $0.contains("serve") || $0.contains("seven actions") })
+        #expect(live.said.contains("\nroost gen live  Model › Fields › [Options] › Preview"))
+        _ = try GenLive.parse(liveAnswers.arguments)
+
+        // HTML pages can leave their actions to @Resource, and take no scope.
+        let html = ScriptedPrompter(["Check", "", "n", "y"])
+        let htmlAnswers = try #require(GeneratorWizard(prompter: html, project: app).answers(for: .html))
+        #expect(htmlAnswers.arguments == ["Check", "--bare"])
+        #expect(!html.questions.contains { $0.contains("signed-in") })
+        _ = try GenHTML.parse(htmlAnswers.arguments)
+
+        // A JSON API has no options to ask for.
+        let json = ScriptedPrompter(["Check", "", "y"])
+        let jsonAnswers = try #require(GeneratorWizard(prompter: json, project: app).answers(for: .json))
+        #expect(jsonAnswers.arguments == ["Check"])
+        #expect(json.unanswered.isEmpty)
+        _ = try GenJSON.parse(jsonAnswers.arguments)
+
+        // A context is written for a model the app has.
+        let context = ScriptedPrompter(["Monitor", "name", "", "", "", "n", "y"])
+        let contextAnswers = try #require(GeneratorWizard(prompter: context, project: app).answers(for: .context))
+        #expect(contextAnswers.arguments == ["Monitor", "name:string"])
+        #expect(context.questions.first == "Which model?")
+        _ = try GenContext.parse(contextAnswers.arguments)
+    }
+
+    @Test("A migration is named in PascalCase")
+    func migrationName() {
+        let prompter = ScriptedPrompter(["add slug", "AddSlugToPosts"])
+        #expect(GeneratorWizard(prompter: prompter, project: app).migrationName() == "AddSlugToPosts")
+        #expect(prompter.rejections.count == 1)
     }
 
     @Test("Without a layout, a resource is not offered HTML pages, and without User, no scope")
