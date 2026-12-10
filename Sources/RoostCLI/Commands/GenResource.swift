@@ -46,9 +46,9 @@ struct GenResource: AsyncParsableCommand {
         }
         let context = try resolveProject()
         let plan = try plan(in: context)
-        let app = try ProjectEditor.registeredApp(in: context, routes: plan.registrations)
+        let app = try ProjectEditor.registeredApp(in: context, routes: plan.registrations, migrations: plan.migrations)
         try FileCreator.create(plan.files, in: context.root)
-        if !plan.registrations.isEmpty { try app.1.write(toFile: app.0, atomically: true, encoding: .utf8) }
+        if !plan.registrations.isEmpty || !plan.migrations.isEmpty { try app.1.write(toFile: app.0, atomically: true, encoding: .utf8) }
         RoostUI.noora.success(.alert("Resource \(.primary(name)) generated and registered. Run 'roost migrate', or 'roost db setup' if the database doesn't exist yet, then 'swift test'."))
     }
 
@@ -58,11 +58,12 @@ struct GenResource: AsyncParsableCommand {
         try FileCreator.checkAvailable(plan.files.map(\.0), in: context.root)
         return GeneratorWizard.Preview(
             files: plan.files.map(\.0), routes: plan.registrations,
-            migration: plan.files.first { $0.0.hasPrefix("Sources/Migrations/") }?.1)
+            migration: plan.files.first { $0.0.contains("/Migrations/") }?.1)
     }
 
-    /// The files the command writes and the routes it adds to App.swift, without writing anything.
-    func plan(in context: ProjectContext) throws -> (files: [(String, String)], registrations: [String]) {
+    /// The files the command writes, and the routes and the migration it adds to App.swift,
+    /// without writing anything. The migration is added only to an app with a registry.
+    func plan(in context: ProjectContext) throws -> (files: [(String, String)], registrations: [String], migrations: [String]) {
         guard let name else { throw ValidationError("Missing the model name.") }
         guard [json, both, modelOnly].filter({ $0 }).count <= 1 else {
             throw ValidationError("Choose one of --json, --both or --model-only.")
@@ -88,11 +89,15 @@ struct GenResource: AsyncParsableCommand {
         let table = pluralize(toSnakeCaseFromPascal(name))
         let plural = pluralize(name)
         let source = "Sources/\(context.appName)"
-        let migration = ProjectEditor.nextMigration(in: context.root, description: "create_\(table)")
+        let registry = ProjectDiscovery.hasMigrationRegistry(root: context.root, appName: context.appName)
+        let migration = ProjectEditor.nextMigration(in: context, description: "create_\(table)", registry: registry)
+        let migrationType = toPascalCase("create_\(table)")
         var files = [
             ("\(source)/Models/\(name).swift", GeneratorTemplates.model(name: name, tableName: table, fields: parsedFields, scopeKey: scope)),
             ("\(source)/Contexts/\(plural)Context.swift", GeneratorTemplates.contextTemplate(name: name, pluralName: plural, fields: parsedFields, scopeKey: scope)),
-            ("Sources/Migrations/\(migration)", GeneratorTemplates.migration(tableName: table, fields: parsedFields, scopeKey: scope)),
+            (migration.path, registry
+                ? GeneratorTemplates.swiftMigration(name: migrationType, id: migration.id, tableName: table, fields: parsedFields, scopeKey: scope)
+                : GeneratorTemplates.migration(tableName: table, fields: parsedFields, scopeKey: scope)),
             ("Tests/\(context.appName)Tests/\(name)InputTests.swift", GeneratorTemplates.inputTests(appName: context.appName, name: name, pluralName: plural, fields: parsedFields)),
         ]
         var registrations: [String] = []
@@ -127,6 +132,6 @@ struct GenResource: AsyncParsableCommand {
                 registrations.append(GeneratorTemplates.jsonRegistration(name: name, pluralName: plural))
             }
         }
-        return (files, registrations)
+        return (files, registrations, registry ? ["\(migrationType)()"] : [])
     }
 }

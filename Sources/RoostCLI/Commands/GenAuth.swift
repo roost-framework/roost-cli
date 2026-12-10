@@ -14,9 +14,12 @@ struct GenAuth: AsyncParsableCommand {
         guard FileManager.default.fileExists(atPath: "\(context.root)/\(source)/Views/layout.esw") else {
             throw ValidationError("Browser auth requires an ESW app with Views/layout.esw.")
         }
-        let users = ProjectEditor.nextMigration(in: context.root, description: "create_users")
-        let tokens = ProjectEditor.nextMigration(in: context.root, description: "create_user_tokens", offset: 1)
-        let app = try ProjectEditor.registeredApp(in: context, routes: ["scope(\"/auth\") { authRoutes() }"], plugs: ["fetchCurrentUser(),"])
+        let registry = ProjectDiscovery.hasMigrationRegistry(root: context.root, appName: context.appName)
+        let users = ProjectEditor.nextMigration(in: context, description: "create_users", registry: registry)
+        let tokens = ProjectEditor.nextMigration(in: context, description: "create_user_tokens", registry: registry, offset: 1)
+        let app = try ProjectEditor.registeredApp(
+            in: context, routes: ["scope(\"/auth\") { authRoutes() }"], plugs: ["fetchCurrentUser(),"],
+            migrations: registry ? ["CreateUsers()", "CreateUserTokens()"] : [])
         try FileCreator.create([
             ("\(source)/Models/User.swift", AuthTemplates.userModel()),
             ("\(source)/Models/UserToken.swift", AuthTemplates.userTokenModel()),
@@ -25,8 +28,8 @@ struct GenAuth: AsyncParsableCommand {
             ("\(source)/Controllers/SessionController.swift", AuthTemplates.sessionController()),
             ("\(source)/Plugs/FetchCurrentUser.swift", AuthTemplates.requireAuthPlug()),
             ("\(source)/Contexts/AccountsContext.swift", AuthTemplates.authHelper()),
-            ("Sources/Migrations/\(users)", AuthTemplates.createUserTableMigration()),
-            ("Sources/Migrations/\(tokens)", AuthTemplates.createUserTokensTableMigration()),
+            (users.path, registry ? AuthTemplates.createUsersSwiftMigration(id: users.id) : AuthTemplates.createUserTableMigration()),
+            (tokens.path, registry ? AuthTemplates.createUserTokensSwiftMigration(id: tokens.id) : AuthTemplates.createUserTokensTableMigration()),
             ("\(source)/Views/auth/login.esw", AuthTemplates.loginTemplate()),
             ("\(source)/Views/auth/register.esw", AuthTemplates.registerTemplate()),
             ("\(source)/Views/auth/LoginView.swift", AuthTemplates.view(name: "LoginView", template: "login.esw")),

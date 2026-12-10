@@ -102,7 +102,7 @@ struct GeneratorWizard {
 
         /// The lines the generator adds to App.swift's routes.
         var routes: [String] = []
-        /// The migration's SQL.
+        /// The migration: its SQL, or its Swift in an app with a migration registry.
         var migration: String?
     }
 
@@ -118,7 +118,7 @@ struct GeneratorWizard {
             case .json: "a model with an API"
             case .schema: "a model and its table, nothing else"
             case .context: "the queries and writes of a model"
-            case .migration: "an empty SQL file for a change to the database"
+            case .migration: "an empty migration for a change to the database"
             case .auth: "sign-up, login and password reset"
             case .dockerfile: "an image for production"
             }
@@ -393,13 +393,13 @@ struct GeneratorWizard {
     /// Shows the columns and the one-line command, then asks to generate.
     func confirm(_ answers: Answers, command: String, preview: Preview? = nil) -> Bool {
         if let preview {
-            // A migration's name starts with the second it is written at, which isn't known yet.
-            let files = preview.files.map { $0.replacing(#/^Sources\/Migrations\/\d+_/#) { _ in "Sources/Migrations/<timestamp>_" } }
+            // A migration's name and ID start with the second it is written at, which isn't known yet.
+            let files = preview.files.map { $0.replacing(#/^(Sources\/(?:[^\/]+\/)?Migrations\/)\d+_/#) { "\($0.output.1)<timestamp>_" } }
             var lines = ["Files to write:"] + files.map { "  " + $0 }
             if !preview.routes.isEmpty {
                 lines += ["", "Routes added to App.swift:"] + preview.routes.map { "  " + $0 }
             }
-            if let migration = preview.migration {
+            if let migration = preview.migration?.replacing(#/static let id = "\d+_/#, with: #"static let id = "<timestamp>_"#) {
                 lines += ["", "Migration:"] + migration.split(separator: "\n", omittingEmptySubsequences: false).map { "  " + $0 }
             }
             lines += ["", answers.command(command), ""]

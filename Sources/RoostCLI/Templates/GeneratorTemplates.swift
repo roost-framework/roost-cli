@@ -65,6 +65,62 @@ enum GeneratorTemplates {
         """
     }
 
+    /// The table `migration(tableName:fields:scopeKey:)` creates, as a Swift migration for a registry.
+    static func swiftMigration(name: String, id: String, tableName: String, fields: [ParsedField], scopeKey: String? = nil) -> String {
+        var columns = [#"table.column("id", .uuid).primaryKey().default(.sql("gen_random_uuid()"))"#]
+        var indexedKeys: [String] = []
+        if let scopeKey {
+            let owner = ParsedField(name: toSnakeCase(scopeKey), type: .uuid, isOptional: false, isReference: true, isArray: false)
+            columns.append(owner.migrationColumn)
+            indexedKeys.append(owner.columnName)
+        }
+        columns += fields.map(\.migrationColumn)
+        indexedKeys += fields.filter(\.isReference).map(\.columnName)
+        // NOW(), as the SQL migrations write it; timestamps() would write CURRENT_TIMESTAMP.
+        columns += ["created_at", "updated_at"].map { #"table.column("\#($0)", .timestamptz).notNull().default(.sql("NOW()"))"# }
+        let indexes = indexedKeys.map { #"CreateIndex("\#(tableName)_\#($0)_index", on: "\#(tableName)", columns: ["\#($0)"])"# }
+        return swiftMigration(name: name, id: id, change: [
+            "CreateTable(\"\(tableName)\") { table in",
+        ] + columns.map { "    " + $0 } + ["}"] + indexes)
+    }
+
+    /// A migration with an empty `change`, which compiles but which Spectro refuses to plan
+    /// until it holds an operation.
+    static func emptySwiftMigration(name: String, id: String) -> String {
+        """
+        import Roost
+
+        struct \(name): Migration {
+            static let id = "\(id)"
+
+            var change: MigrationPlan {
+                get {
+                    // Add operations here, such as AlterTable, CreateIndex or SQL(up:down:).
+                    // Spectro's migration guide lists them all:
+                    // https://github.com/roost-framework/Spectro/blob/main/docs/MIGRATIONS.md
+                }
+            }
+        }
+
+        """
+    }
+
+    /// A migration whose `change` holds these lines.
+    static func swiftMigration(name: String, id: String, change: [String]) -> String {
+        """
+        import Roost
+
+        struct \(name): Migration {
+            static let id = "\(id)"
+
+            var change: MigrationPlan {
+        \(change.map { "        " + $0 }.joined(separator: "\n"))
+            }
+        }
+
+        """
+    }
+
     // MARK: - Empty Migration
 
     static func emptyMigration(description: String) -> String {

@@ -23,26 +23,34 @@ struct GenSchema: AsyncParsableCommand {
             else { return }
             return try await GenSchema.parse(answers.arguments).run()
         }
-        try FileCreator.create(files(name: name, in: context), in: context.root)
+        let plan = try plan(name: name, in: context)
+        let app = try plan.migrations.isEmpty ? nil : ProjectEditor.registeredApp(in: context, routes: [], migrations: plan.migrations)
+        try FileCreator.create(plan.files, in: context.root)
+        if let app { try app.1.write(toFile: app.0, atomically: true, encoding: .utf8) }
     }
 
     /// What the wizard shows before it asks to generate.
     func preview(name: String, in context: ProjectContext) throws -> GeneratorWizard.Preview {
-        let files = try files(name: name, in: context)
+        let files = try plan(name: name, in: context).files
         try FileCreator.checkAvailable(files.map(\.0), in: context.root)
         return GeneratorWizard.Preview(files: files.map(\.0), migration: files.last?.1)
     }
 
-    /// The model and its migration, without writing them.
-    func files(name: String, in context: ProjectContext) throws -> [(String, String)] {
+    /// The model and its migration, and the migration to add to App.swift's registry when
+    /// the app has one, without writing them.
+    func plan(name: String, in context: ProjectContext) throws -> (files: [(String, String)], migrations: [String]) {
         try FieldParser.validateTypeName(name)
         let parsedFields = try FieldParser.parse(fields)
         let tableName = pluralize(toSnakeCaseFromPascal(name))
-        let migrationFile = ProjectEditor.nextMigration(in: context.root, description: "create_\(tableName)")
-        return [
+        let registry = ProjectDiscovery.hasMigrationRegistry(root: context.root, appName: context.appName)
+        let migration = ProjectEditor.nextMigration(in: context, description: "create_\(tableName)", registry: registry)
+        let type = toPascalCase("create_\(tableName)")
+        return ([
             ("Sources/\(context.appName)/Models/\(name).swift",
              GeneratorTemplates.model(name: name, tableName: tableName, fields: parsedFields)),
-            ("Sources/Migrations/\(migrationFile)", GeneratorTemplates.migration(tableName: tableName, fields: parsedFields)),
-        ]
+            (migration.path, registry
+                ? GeneratorTemplates.swiftMigration(name: type, id: migration.id, tableName: tableName, fields: parsedFields)
+                : GeneratorTemplates.migration(tableName: tableName, fields: parsedFields)),
+        ], registry ? ["\(type)()"] : [])
     }
 }

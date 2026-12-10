@@ -106,8 +106,19 @@ enum ProjectTemplates {
             .replacing(#/([a-z])([A-Z])/#) { "\($0.output.1)_\($0.output.2)" }
             .lowercased()
 
+        // The registry lists the Swift migrations in Migrations/, which the generators add to.
         let dbLine = includeDB
-            ? "\n    let database: Database? = Database.postgres(database: \"\(dbName)\")\n"
+            ? """
+
+                let database: Database? = Database.postgres(database: "\(dbName)")
+
+                var migrations: MigrationRegistry? {
+                    MigrationRegistry {
+                        // roost:migrations
+                    }
+                }
+
+            """
             : ""
         let layout = includeESW ? """
 

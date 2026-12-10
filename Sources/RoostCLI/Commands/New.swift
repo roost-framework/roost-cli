@@ -132,10 +132,10 @@ struct New: AsyncParsableCommand {
             )
         }
 
-        // Migrations/.gitkeep (if DB enabled)
+        // Migrations/.gitkeep (if DB enabled): Swift migrations, listed in App.swift's registry
         if includeDB {
             try FileCreator.create(
-                at: "Sources/Migrations/.gitkeep",
+                at: "Sources/\(appName)/Migrations/.gitkeep",
                 in: projectDir,
                 content: ""
             )

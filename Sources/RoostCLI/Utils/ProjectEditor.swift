@@ -6,17 +6,24 @@ enum ProjectEditor {
     struct MissingMarker: Error, CustomStringConvertible {
         let marker: String
         var description: String {
-            marker == "services"
-                ? "Add 'var services: [any Service] { [\n        // roost:services\n    ] }' to App.swift, then rerun the generator."
-                : "Add '// roost:\(marker)' inside App.swift's \(marker) declaration, then rerun the generator."
+            switch marker {
+            case "services":
+                "Add 'var services: [any Service] { [\n        // roost:services\n    ] }' to App.swift, then rerun the generator."
+            case "migrations":
+                "Add '// roost:migrations' inside the MigrationRegistry of App.swift's migrations, then rerun the generator."
+            default:
+                "Add '// roost:\(marker)' inside App.swift's \(marker) declaration, then rerun the generator."
+            }
         }
     }
 
-    static func registeredApp(in context: ProjectContext, routes: [String], plugs: [String] = [], services: [String] = []) throws -> (String, String) {
+    static func registeredApp(
+        in context: ProjectContext, routes: [String], plugs: [String] = [], services: [String] = [], migrations: [String] = []
+    ) throws -> (String, String) {
         let path = "Sources/\(context.appName)/App.swift"
         let full = (context.root as NSString).appendingPathComponent(path)
         var content = try String(contentsOfFile: full, encoding: .utf8)
-        for (kind, additions) in [("routes", routes), ("plugs", plugs), ("services", services)] where !additions.isEmpty {
+        for (kind, additions) in [("routes", routes), ("plugs", plugs), ("services", services), ("migrations", migrations)] where !additions.isEmpty {
             let marker = "// roost:\(kind)"
             guard let range = content.range(of: marker) else { throw MissingMarker(marker: kind) }
             // Indent additions like the marker line.
@@ -27,12 +34,18 @@ enum ProjectEditor {
         return (full, content)
     }
 
-    static func nextMigration(in root: String, description: String, offset: Int = 0) -> String {
-        let directory = ProjectDiscovery.migrationsDir(root: root)
-        let files = (try? FileManager.default.contentsOfDirectory(atPath: directory)) ?? []
-        let latest = files.compactMap { Int64($0.split(separator: "_").first ?? "") }.max() ?? 0
+    /// A new migration's ID, `<epoch seconds>_<description>`, and its path in the app: a Swift
+    /// file in `Sources/<App>/Migrations/` for an app with a registry, an SQL file in
+    /// `Sources/Migrations/` otherwise. The ID sorts after the migrations already there, so a
+    /// table is created before the tables that reference it.
+    static func nextMigration(in context: ProjectContext, description: String, registry: Bool, offset: Int = 0) -> (path: String, id: String) {
+        let directory = registry ? "Sources/\(context.appName)/Migrations" : "Sources/Migrations"
+        // A registry may also list SQL history, bundled from a directory such as Migrations/SQL.
+        let files = FileManager.default.subpaths(atPath: (context.root as NSString).appendingPathComponent(directory)) ?? []
+        let latest = files.compactMap { Int64(($0 as NSString).lastPathComponent.split(separator: "_").first ?? "") }.max() ?? 0
         // Spectro migration versions use Unix seconds, not calendar timestamps.
         let now = Int64(Date().timeIntervalSince1970)
-        return "\(max(now, latest + 1) + Int64(offset))_\(description).sql"
+        let id = "\(max(now, latest + 1) + Int64(offset))_\(description)"
+        return ("\(directory)/\(id).\(registry ? "swift" : "sql")", id)
     }
 }

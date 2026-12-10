@@ -73,17 +73,29 @@ struct ParsedField {
             parts.append("DEFAULT \(defaultValue)")
         }
         if isReference {
-            let baseName: String
-            if columnName.hasSuffix("_id") {
-                baseName = String(columnName.dropLast(3))
-            } else {
-                baseName = columnName
-            }
-            let refTable = pluralize(baseName)
-            parts.append("REFERENCES \"\(refTable)\"(\"id\")")
+            parts.append("REFERENCES \"\(referencedTable)\"(\"id\")")
             if cascades { parts.append("ON DELETE CASCADE") }
         }
         return parts.joined(separator: " ")
+    }
+
+    /// The same column as `sqlDefinition`, declared in a Swift migration's `CreateTable`.
+    var migrationColumn: String {
+        var type = isReference ? ".uuid" : self.type.migrationType
+        if isArray { type = ".array(\(type))" }
+        var line = "table.column(\"\(columnName)\", \(type))"
+        if !isOptional { line += ".notNull()" }
+        // The SQL defaults, true and 0, are Swift literals too.
+        if let defaultValue = self.type.defaultValue, !isOptional, !isReference, !isArray {
+            line += ".default(\(defaultValue))"
+        }
+        if isReference { line += ".references(\"\(referencedTable)\"\(cascades ? ", onDelete: .cascade" : ""))" }
+        return line
+    }
+
+    /// The table a reference points to: `post_id` points to `posts`.
+    var referencedTable: String {
+        pluralize(columnName.hasSuffix("_id") ? String(columnName.dropLast(3)) : columnName)
     }
 
     /// Human-readable label for forms (e.g. "firstName" → "FirstName").
@@ -154,6 +166,21 @@ enum FieldType: String, CaseIterable {
         case .date: "TIMESTAMPTZ"
         case .json: "JSONB"
         case .data: "BYTEA"
+        }
+    }
+
+    /// The `MigrationColumnType` of `postgresType`. Spectro's `.numeric` takes a precision
+    /// and a scale; `.named("numeric")` keeps the column unconstrained, as `NUMERIC`.
+    var migrationType: String {
+        switch self {
+        case .string, .text: ".text"
+        case .int: ".bigint"
+        case .double: #".named("numeric")"#
+        case .bool: ".boolean"
+        case .uuid: ".uuid"
+        case .date: ".timestamptz"
+        case .json: ".jsonb"
+        case .data: ".bytea"
         }
     }
 

@@ -75,6 +75,39 @@ enum AuthTemplates {
         """
     }
 
+    // MARK: - Swift Migrations
+
+    /// The tables of the SQL migrations above, for an app with a migration registry.
+    /// AlterTable adds the constraint `UNIQUE` names `users_email_key`, which CreateTable can't declare.
+    static func createUsersSwiftMigration(id: String) -> String {
+        GeneratorTemplates.swiftMigration(name: "CreateUsers", id: id, change: [
+            #"CreateTable("users") { table in"#,
+            #"    table.column("id", .uuid).primaryKey().default(.sql("gen_random_uuid()"))"#,
+            #"    table.column("email", .text).notNull()"#,
+            #"    table.column("hashed_password", .text).notNull()"#,
+            #"    table.column("created_at", .timestamptz).notNull().default(.sql("NOW()"))"#,
+            "}",
+            #"AlterTable("users") { table in"#,
+            #"    table.unique("users_email_key", columns: ["email"])"#,
+            "}",
+        ])
+    }
+
+    static func createUserTokensSwiftMigration(id: String) -> String {
+        GeneratorTemplates.swiftMigration(name: "CreateUserTokens", id: id, change: [
+            #"CreateTable("user_tokens") { table in"#,
+            #"    table.column("id", .uuid).primaryKey().default(.sql("gen_random_uuid()"))"#,
+            #"    table.column("user_id", .uuid).notNull().references("users", onDelete: .cascade)"#,
+            #"    table.column("token", .text).notNull()"#,
+            #"    table.column("context", .text).notNull()"#,
+            #"    table.column("sent_to", .text)"#,
+            #"    table.column("created_at", .timestamptz).notNull().default(.sql("NOW()"))"#,
+            "}",
+            #"CreateIndex("user_tokens_user_id_index", on: "user_tokens", columns: ["user_id"])"#,
+            #"CreateIndex("user_tokens_token_context_index", on: "user_tokens", columns: ["token", "context"]).unique()"#,
+        ])
+    }
+
     // MARK: - Auth Routes
 
     static func authRoutes() -> String {

@@ -59,6 +59,21 @@ enum ProjectDiscovery {
             .appending("/Migrations")
     }
 
+    /// Whether App.swift declares `var migrations: MigrationRegistry?`. Such an app keeps its
+    /// migrations in Swift, in `Sources/<App>/Migrations/`; without one, `App migrate` runs the
+    /// SQL files in `Sources/Migrations/`.
+    static func hasMigrationRegistry(root: String, appName: String) -> Bool {
+        let app = sourcesDir(root: root, appName: appName) + "/App.swift"
+        guard let content = try? String(contentsOfFile: app, encoding: .utf8) else { return false }
+        return content.contains(#/(?m)^\s*(public\s+)?var\s+migrations\s*:\s*MigrationRegistry\?/#)
+    }
+
+    /// Whether the app has migrations, SQL files or a registry, and so a database.
+    static func hasMigrations(root: String, appName: String) -> Bool {
+        FileManager.default.fileExists(atPath: migrationsDir(root: root))
+            || hasMigrationRegistry(root: root, appName: appName)
+    }
+
     /// Where the app's swift-roost comes from: the checkout the generated Package.swift's
     /// variables name, or the release in Package.resolved. `nil` before the first resolve.
     static func frameworkSource(

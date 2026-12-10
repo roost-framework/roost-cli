@@ -25,19 +25,161 @@ struct GeneratorContractTests {
         #expect(try String(contentsOf: root.appendingPathComponent("existing.swift"), encoding: .utf8) == "handwritten")
     }
 
-    @Test("Auth migrations sort by dependency, including a second generation in the same second")
-    func migrationOrder() throws {
-        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-        let directory = root.appendingPathComponent("Sources/Migrations")
-        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-        defer { try? FileManager.default.removeItem(at: root) }
-        let users = ProjectEditor.nextMigration(in: root.path, description: "create_users")
-        let tokens = ProjectEditor.nextMigration(in: root.path, description: "create_user_tokens", offset: 1)
-        try "".write(to: directory.appendingPathComponent(tokens), atomically: true, encoding: .utf8)
-        let todos = ProjectEditor.nextMigration(in: root.path, description: "create_todos")
-        #expect(users < tokens && tokens < todos)
-        let epoch = try #require(Int64(users.split(separator: "_")[0]))
+    /// A generated app in a temporary directory: a new one has a migration registry,
+    /// one created before it (`registry: false`) keeps SQL in Sources/Migrations.
+    private func probeApp(registry: Bool) throws -> ProjectContext {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString).path
+        var app = ProjectTemplates.appSwift(appName: "Probe", includeDB: true)
+        if !registry {
+            app = app.replacing(#/\n    var migrations: MigrationRegistry\? \{[^}]*\}\n    \}\n/#, with: "")
+            try FileCreator.create(at: "Sources/Migrations/.gitkeep", in: root, content: "")
+        }
+        try FileCreator.create([
+            ("Package.swift", ProjectTemplates.packageSwift(appName: "Probe", includeDB: true, includeESW: true)),
+            ("Sources/Probe/App.swift", app),
+            ("Sources/Probe/Views/layout.esw", ""),
+        ], in: root)
+        return ProjectContext(root: root, appName: "Probe")
+    }
+
+    @Test("Auth migrations sort by dependency, including a second generation in the same second",
+          arguments: [true, false])
+    func migrationOrder(registry: Bool) throws {
+        let context = try probeApp(registry: registry)
+        defer { try? FileManager.default.removeItem(atPath: context.root) }
+        let users = ProjectEditor.nextMigration(in: context, description: "create_users", registry: registry)
+        let tokens = ProjectEditor.nextMigration(in: context, description: "create_user_tokens", registry: registry, offset: 1)
+        try FileCreator.create(at: tokens.path, in: context.root, content: "")
+        let todos = ProjectEditor.nextMigration(in: context, description: "create_todos", registry: registry)
+        #expect(users.id < tokens.id && tokens.id < todos.id)
+        #expect(users.path == (registry ? "Sources/Probe/Migrations/\(users.id).swift" : "Sources/Migrations/\(users.id).sql"))
+        let epoch = try #require(Int64(users.id.split(separator: "_")[0]))
         #expect(epoch < Int64(Date().timeIntervalSince1970) + 60)
+    }
+
+    @Test("A registry's new migrations sort after the SQL history it bundles")
+    func migrationAfterBundledSQL() throws {
+        let context = try probeApp(registry: true)
+        defer { try? FileManager.default.removeItem(atPath: context.root) }
+        try FileCreator.create(at: "Sources/Probe/Migrations/SQL/4000000000_create_posts.sql", in: context.root, content: "")
+        #expect(ProjectEditor.nextMigration(in: context, description: "add_slug", registry: true).id == "4000000001_add_slug")
+    }
+
+    @Test("A new app declares a migration registry, and an app without one is told apart")
+    func registryDetection() throws {
+        let app = ProjectTemplates.appSwift(appName: "Probe", includeDB: true)
+        #expect(app.contains("""
+                var migrations: MigrationRegistry? {
+                    MigrationRegistry {
+                        // roost:migrations
+                    }
+                }
+            """))
+        #expect(!ProjectTemplates.appSwift(appName: "Probe", includeDB: false).contains("migrations"))
+        for registry in [true, false] {
+            let context = try probeApp(registry: registry)
+            defer { try? FileManager.default.removeItem(atPath: context.root) }
+            #expect(ProjectDiscovery.hasMigrationRegistry(root: context.root, appName: "Probe") == registry)
+            #expect(ProjectDiscovery.hasMigrations(root: context.root, appName: "Probe"))
+        }
+        let bare = try probeApp(registry: true)
+        defer { try? FileManager.default.removeItem(atPath: bare.root) }
+        try ProjectTemplates.appSwift(appName: "Probe", includeDB: false)
+            .write(toFile: bare.root + "/Sources/Probe/App.swift", atomically: true, encoding: .utf8)
+        #expect(!ProjectDiscovery.hasMigrations(root: bare.root, appName: "Probe"))
+    }
+
+    @Test("A resource's Swift migration declares the table its SQL migration creates")
+    func swiftResourceMigration() throws {
+        let fields = try FieldParser.parse([
+            "title:string", "body:text?", "views:int", "price:double", "done:bool", "tags:string[]",
+            "scores:double[]?", "payload:json", "blob:data?", "due:date", "token:uuid", "post:reference:cascade",
+            "editor:reference?",
+        ])
+        let migration = GeneratorTemplates.swiftMigration(
+            name: "CreateComments", id: "1796932158_create_comments", tableName: "comments", fields: fields, scopeKey: "user_id")
+        #expect(migration == #"""
+            import Roost
+
+            struct CreateComments: Migration {
+                static let id = "1796932158_create_comments"
+
+                var change: MigrationPlan {
+                    CreateTable("comments") { table in
+                        table.column("id", .uuid).primaryKey().default(.sql("gen_random_uuid()"))
+                        table.column("user_id", .uuid).notNull().references("users")
+                        table.column("title", .text).notNull()
+                        table.column("body", .text)
+                        table.column("views", .bigint).notNull().default(0)
+                        table.column("price", .named("numeric")).notNull().default(0)
+                        table.column("done", .boolean).notNull().default(true)
+                        table.column("tags", .array(.text)).notNull()
+                        table.column("scores", .array(.named("numeric")))
+                        table.column("payload", .jsonb).notNull()
+                        table.column("blob", .bytea)
+                        table.column("due", .timestamptz).notNull()
+                        table.column("token", .uuid).notNull()
+                        table.column("post_id", .uuid).notNull().references("posts", onDelete: .cascade)
+                        table.column("editor_id", .uuid).references("editors")
+                        table.column("created_at", .timestamptz).notNull().default(.sql("NOW()"))
+                        table.column("updated_at", .timestamptz).notNull().default(.sql("NOW()"))
+                    }
+                    CreateIndex("comments_user_id_index", on: "comments", columns: ["user_id"])
+                    CreateIndex("comments_post_id_index", on: "comments", columns: ["post_id"])
+                    CreateIndex("comments_editor_id_index", on: "comments", columns: ["editor_id"])
+                }
+            }
+
+            """#)
+        // The SQL migration it stands for.
+        let sql = GeneratorTemplates.migration(tableName: "comments", fields: fields, scopeKey: "user_id")
+        for line in [#""price" NUMERIC NOT NULL DEFAULT 0"#, #""scores" NUMERIC[],"#,
+                     #""post_id" UUID NOT NULL REFERENCES "posts"("id") ON DELETE CASCADE"#] {
+            #expect(sql.contains(line), "\(line)")
+        }
+        let empty = GeneratorTemplates.emptySwiftMigration(name: "AddSlugToPosts", id: "1796932158_add_slug_to_posts")
+        #expect(empty.contains("struct AddSlugToPosts: Migration {\n    static let id = \"1796932158_add_slug_to_posts\""))
+        #expect(empty.contains("var change: MigrationPlan {\n        get {"))
+    }
+
+    @Test("Generated auth's Swift migrations keep the constraints and indexes of its SQL")
+    func swiftAuthMigrations() {
+        let users = AuthTemplates.createUsersSwiftMigration(id: "1796932158_create_users")
+        #expect(users.contains(#"table.unique("users_email_key", columns: ["email"])"#))
+        #expect(users.contains("struct CreateUsers: Migration {"))
+        let tokens = AuthTemplates.createUserTokensSwiftMigration(id: "1796932159_create_user_tokens")
+        #expect(tokens.contains(#"table.column("user_id", .uuid).notNull().references("users", onDelete: .cascade)"#))
+        #expect(tokens.contains(#"CreateIndex("user_tokens_token_context_index", on: "user_tokens", columns: ["token", "context"]).unique()"#))
+        #expect(tokens.contains(#"table.column("sent_to", .text)\#n"#))
+    }
+
+    @Test("Generators write Swift migrations and register them in an app with a registry, SQL otherwise",
+          arguments: [true, false])
+    func generatorsFollowTheApp(registry: Bool) throws {
+        let context = try probeApp(registry: registry)
+        defer { try? FileManager.default.removeItem(atPath: context.root) }
+        let resource = try GenResource.parse(["Post", "title:string", "--scope", "user_id"]).plan(in: context)
+        let schema = try GenSchema.parse(["Tag", "name:string"]).plan(name: "Tag", in: context)
+        for (files, migrations, type) in [(resource.files, resource.migrations, "CreatePosts"), (schema.files, schema.migrations, "CreateTags")] {
+            let migration = try #require(files.first { $0.0.contains("/Migrations/") })
+            if registry {
+                #expect(migration.0.hasPrefix("Sources/Probe/Migrations/") && migration.0.hasSuffix(".swift"))
+                #expect(migration.1.contains("struct \(type): Migration {"))
+                #expect(migrations == ["\(type)()"])
+            } else {
+                #expect(migration.0.hasPrefix("Sources/Migrations/") && migration.0.hasSuffix(".sql"))
+                #expect(migration.1.hasPrefix("-- migrate:up"))
+                #expect(migrations.isEmpty)
+            }
+        }
+        if registry {
+            let (_, app) = try ProjectEditor.registeredApp(in: context, routes: [], migrations: ["CreatePosts()"])
+            #expect(app.contains("            CreatePosts()\n            // roost:migrations"))
+        } else {
+            #expect(throws: ProjectEditor.MissingMarker.self) {
+                try ProjectEditor.registeredApp(in: context, routes: [], migrations: ["CreatePosts()"])
+            }
+        }
     }
 
     @Test("Route registration preserves handwritten app code and supports nested directories")

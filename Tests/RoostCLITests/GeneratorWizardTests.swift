@@ -227,6 +227,26 @@ struct GeneratorWizardTests {
 
             """))
 
+        // In an app with a migration registry, the migration is Swift in the app target.
+        let swift = ScriptedPrompter(["Check", "", "y"])
+        _ = GeneratorWizard(prompter: swift, project: app).answers(for: .json) { _ in
+            GeneratorWizard.Preview(
+                files: ["Sources/App/Migrations/1796932158_create_checks.swift"],
+                migration: "struct CreateChecks: Migration {\n    static let id = \"1796932158_create_checks\"\n}")
+        }
+        #expect(swift.said.contains("""
+            Files to write:
+              Sources/App/Migrations/<timestamp>_create_checks.swift
+
+            Migration:
+              struct CreateChecks: Migration {
+                  static let id = "<timestamp>_create_checks"
+              }
+
+            roost gen json Check
+
+            """))
+
         // A generator that can't run says why, and nothing is asked.
         let refused = ScriptedPrompter(["Check", ""])
         let none = GeneratorWizard(prompter: refused, project: app).answers(for: .json) { _ in

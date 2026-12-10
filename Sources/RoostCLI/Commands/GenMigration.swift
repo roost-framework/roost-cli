@@ -5,22 +5,46 @@ import Foundation
 struct GenMigration: AsyncParsableCommand {
     static let configuration = CommandConfiguration(
         commandName: "migration",
-        abstract: "Generate an empty migration file"
+        abstract: "Generate an empty migration",
+        discussion: """
+            In an app whose App.swift declares 'var migrations: MigrationRegistry?', writes a Swift
+            migration to Sources/<App>/Migrations/ and adds it to the registry. Otherwise writes an
+            SQL file to Sources/Migrations/.
+            """
     )
 
     @Argument(help: "Migration description in PascalCase (e.g. AddSlugToPosts). Leave it out to be asked.")
     var name: String?
 
+    /// The migration DSL's own types, which a migration of the same name would hide from the app's other migrations.
+    static let reservedNames: Set<String> = [
+        "Migration", "MigrationPlan", "MigrationRegistry", "SQLMigrations", "CreateTable", "AlterTable", "DropTable",
+        "RenameTable", "CreateIndex", "DropIndex", "CreateEnum", "SQL", "Reversible", "Irreversible",
+    ]
+
     func run() async throws {
         let context = try resolveProject()
         let name = try name ?? GeneratorWizard.inTerminal(context, example: "roost gen migration AddSlugToPosts").migrationName()
         let description = toSnakeCaseFromPascal(name).replacing(#/[^a-z0-9_]/#) { _ in "_" }
-        let filename = ProjectEditor.nextMigration(in: context.root, description: description)
-
-        try FileCreator.create(
-            at: "Sources/Migrations/\(filename)",
-            in: context.root,
-            content: GeneratorTemplates.emptyMigration(description: name)
-        )
+        guard ProjectDiscovery.hasMigrationRegistry(root: context.root, appName: context.appName) else {
+            let migration = ProjectEditor.nextMigration(in: context, description: description, registry: false)
+            return try FileCreator.create(at: migration.path, in: context.root, content: GeneratorTemplates.emptyMigration(description: name))
+        }
+        // add_post_index, as in the framework's guides, declares AddPostIndex.
+        let type = toPascalCase(name)
+        try FieldParser.validateTypeName(type)
+        guard !Self.reservedNames.contains(type) else {
+            throw ValidationError("'\(type)' names one of Spectro's migration types, which this migration would hide from the others. Choose another name.")
+        }
+        let migration = ProjectEditor.nextMigration(in: context, description: description, registry: true)
+        let directory = (migration.path as NSString).deletingLastPathComponent
+        let existing = (try? FileManager.default.contentsOfDirectory(atPath: (context.root as NSString).appendingPathComponent(directory))) ?? []
+        if let taken = existing.first(where: { $0.hasSuffix("_\(description).swift") }) {
+            throw ValidationError("\(directory)/\(taken) already declares \(type). Choose another name.")
+        }
+        let app = try ProjectEditor.registeredApp(in: context, routes: [], migrations: ["\(type)()"])
+        try FileCreator.create(at: migration.path, in: context.root, content: GeneratorTemplates.emptySwiftMigration(name: type, id: migration.id))
+        try app.1.write(toFile: app.0, atomically: true, encoding: .utf8)
+        RoostUI.noora.success(.alert("Migration \(.primary(type)) generated and registered. Fill in its change, then run 'roost migrate'."))
     }
 }
