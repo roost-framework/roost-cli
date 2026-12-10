@@ -4,6 +4,8 @@ enum DockerfileTemplates {
 
     // MARK: - Dockerfile
 
+    /// The release payload: the binary, its resource bundles, where a migration registry finds
+    /// bundled SQL, `Public/`, and `Sources/Migrations/` for an app without a registry.
     static func dockerfile(appName: String) -> String {
         return """
         # Build stage
@@ -15,8 +17,10 @@ enum DockerfileTemplates {
         RUN swift package resolve
         COPY . .
         RUN swift build -c release --product \(appName) && \\
+            bin="$(swift build -c release --show-bin-path)" && \\
             mkdir -p /release/Public /release/Sources/Migrations && \\
-            cp "$(swift build -c release --show-bin-path)/\(appName)" /release/app && \\
+            cp "$bin/\(appName)" /release/app && \\
+            find "$bin" -maxdepth 1 -name '*.resources' -exec cp -a {} /release/ \\; && \\
             cp -a Public/. /release/Public/ && \\
             if [ -d Sources/Migrations ]; then cp -a Sources/Migrations/. /release/Sources/Migrations/; fi
 

@@ -70,6 +70,13 @@ struct AppCommandTests {
         #expect(!withoutDatabase.joined().contains("DB_"))
     }
 
+    @Test("The image holds the binary's resource bundles, where a migration registry reads bundled SQL, and Sources/Migrations")
+    func dockerfilePayload() {
+        let dockerfile = DockerfileTemplates.dockerfile(appName: "TodoApp")
+        #expect(dockerfile.contains(#"find "$bin" -maxdepth 1 -name '*.resources' -exec cp -a {} /release/ \; && \"#))
+        #expect(dockerfile.contains("if [ -d Sources/Migrations ]; then cp -a Sources/Migrations/. /release/Sources/Migrations/; fi"))
+    }
+
     @Test("Commands added in a newer framework stop apps that resolved an older one")
     func frameworkVersion() throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
