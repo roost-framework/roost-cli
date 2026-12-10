@@ -2,14 +2,23 @@
 
 ## Unreleased
 
+- Generated apps depend on swift-roost 3.0.0 or later, which requires Spectro
+  4.1, and on ESW 1.9.0 or later.
 - `roost migrate` builds the app quietly and runs its executable directly, so
   SwiftPM's output no longer comes first; it is printed only when the build
-  fails. On a terminal, with an app on Spectro 4.1 or later, `up` and `down`
-  show each migration as it runs and a summary, and `status` draws a table.
-  The app's standard error is then printed when it exits. Through a pipe or
-  in a file, and with an app on an older Spectro, the app's text passes
-  through unchanged. Ctrl+C reaches the app, and `roost migrate` exits with
-  the app's status.
+  fails. On a terminal, with an app on swift-roost 3.0.0 or later, `up` and
+  `down` show each migration as it runs and a summary, and `status` draws a
+  table. The app's standard error is then printed when it exits. Through a
+  pipe or in a file, and with an app on an older swift-roost, the app's text
+  passes through unchanged. Ctrl+C reaches the app, and `roost migrate` exits
+  with the app's status.
+
+### Upgrade
+
+An existing app keeps working with this release on the swift-roost it has. To
+move it to swift-roost 3.0.0, change `from:` in its `Package.swift` and follow
+the upgrade notes in swift-roost's
+[changelog](https://github.com/roost-framework/swift-roost/blob/3.0.0/CHANGELOG.md).
 
 ## 3.1.0 — 2026-12-10
 

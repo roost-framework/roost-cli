@@ -45,9 +45,9 @@ db setup` prepares the test database. `roost routes` lists every route, like
 server's configuration; they need swift-roost 2.4.0 or later in the app.
 `roost migrate` passes its options to the app too: with swift-roost 2.4.0 or
 later, `roost migrate down --step 2` rolls back the two newest migrations, and
-`--all` rolls back every one. On a terminal, with an app on Spectro 4.1 or
-later, `roost migrate` draws each migration as it runs and `status` as a
-table; through a pipe it prints the app's own text.
+`--all` rolls back every one. On a terminal, with an app on swift-roost
+3.0.0 or later, `roost migrate` draws each migration as it runs and `status`
+as a table; through a pipe it prints the app's own text.
 
 `roost server`, `roost migrate`, and `roost db` run the app's Postgres 18
 in its own container, `roost-<app>-db`, with Apple's `container` when it is
