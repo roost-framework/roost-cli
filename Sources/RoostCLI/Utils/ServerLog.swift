@@ -1,7 +1,7 @@
 import Foundation
 
 /// Colours the lines a Roost app writes with swift-log's default handler:
-/// `2026-12-10T16:02:11+0100 info roost.request : status=200 [Roost] GET / → 200 in 1.2ms`.
+/// `2026-12-10T16:02:11+0100 info roost.request: status=200 [Roost] GET / → 200 in 1.2ms`.
 enum ServerLog {
     /// `line` with its level coloured, its timestamp, label and metadata dimmed, and the
     /// status of a request line coloured. A line in another format is returned unchanged.
@@ -35,7 +35,7 @@ enum ServerLog {
         }
     }
 
-    /// Where the message starts in `label : metadata [Source] message`.
+    /// Where the message starts in `label: metadata [Source] message`.
     private static func sourceEnd(in rest: Substring) -> Substring.Index? {
         var search = rest.startIndex..<rest.endIndex
         while let open = rest.range(of: " [", range: search) {
