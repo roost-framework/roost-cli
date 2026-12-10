@@ -1,4 +1,5 @@
 import Foundation
+@preconcurrency import Noora
 
 /// Manages child processes for the dev server.
 final class ProcessManager: @unchecked Sendable {
@@ -28,8 +29,11 @@ final class ProcessManager: @unchecked Sendable {
     func startServer(binary: String, port: Int?, cwd: String? = nil) {
         let process = Process()
         process.executableURL = URL(fileURLWithPath: binary)
-        process.standardOutput = FileHandle.standardOutput
-        process.standardError = FileHandle.standardError
+        // On a terminal with colours, the server's lines are coloured on their way through.
+        let terminal = Terminal.isColored() && isatty(STDOUT_FILENO) != 0 ? ChildTerminal() : nil
+        process.standardOutput = terminal?.child ?? FileHandle.standardOutput
+        process.standardError = terminal?.child ?? FileHandle.standardError
+        terminal?.readLines { print(ServerLog.format($0, paint: RoostUI.paint)) }
         if let cwd { process.currentDirectoryURL = URL(fileURLWithPath: cwd) }
 
         if let port {
@@ -44,6 +48,8 @@ final class ProcessManager: @unchecked Sendable {
         } catch {
             RoostUI.log("Failed to start server: \(error.localizedDescription)", .danger)
         }
+        // Only the server may hold its end, so reading ends when it exits.
+        try? terminal?.child.close()
     }
 
     /// Stop the server (SIGTERM, wait up to 2s, then SIGKILL).

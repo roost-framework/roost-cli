@@ -65,7 +65,8 @@ moves to the next free port when 8080 is taken.
 `roost build` and `roost server` show a build's errors without SwiftPM's own
 output: each error with its file, line and code excerpt, then the warnings in
 your code and a count. `--verbose` shows everything `swift build` prints,
-warnings from dependencies included.
+warnings from dependencies included. On a terminal, `roost server` colours the
+app's log by level, and each request line by its status.
 
 `roost gen resource` writes a model, a context, a migration, ESW views, and
 controllers: `TodoController` for HTML and `TodoAPIController` for JSON. It

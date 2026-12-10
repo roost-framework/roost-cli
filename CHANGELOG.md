@@ -2,7 +2,8 @@
 
 ## Unreleased
 
-`roost build` and `roost server` show a failed build as its errors.
+`roost build` and `roost server` show a failed build as its errors, and
+`roost server` colours the app's log.
 
 - `roost build` and `roost server` read what `swift build` prints and show the
   compiler's diagnostics alone: each error with its file, line and code
@@ -12,6 +13,11 @@
   dependencies are left out. `--verbose` hands the terminal back to
   `swift build`, which prints all of it. A failure without a compiler
   diagnostic, such as a linker error, shows the end of the output.
+- On a terminal with colours, `roost server` colours the app's log: the level
+  of each swift-log line, with debug lines dimmed, and the status of each
+  request line, green for 2xx, yellow for 4xx and red for 5xx. The app writes
+  to a pseudo-terminal for this, so it still sees a terminal. Through a pipe,
+  or with `NO_COLOR` set, the app's output passes through unchanged.
 - The `[roost]` lines of `roost server` use the colours of the other commands:
   the prefix in orange, a failed build in red and a finished one in green.
 
