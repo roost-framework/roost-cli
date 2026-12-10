@@ -15,7 +15,7 @@ enum DevDatabase {
     /// `DATABASE_URL` the app reads, means the developer runs their own database,
     /// so it is left alone.
     static func start(root: String, appName: String) throws {
-        guard FileManager.default.fileExists(atPath: ProjectDiscovery.migrationsDir(root: root)) else { return }
+        guard ProjectDiscovery.hasMigrations(root: root, appName: appName) else { return }
         let environment = ProcessInfo.processInfo.environment
         if let host = environment["DB_HOST"] {
             RoostUI.log("DB_HOST is set; using the Postgres at \(host).")

@@ -39,7 +39,7 @@ struct GenDockerfile: AsyncParsableCommand {
             )
         }
 
-        let hasDatabase = FileManager.default.fileExists(atPath: ProjectDiscovery.migrationsDir(root: context.root))
+        let hasDatabase = ProjectDiscovery.hasMigrations(root: context.root, appName: context.appName)
         let readsURL = DevDatabase.readsDatabaseURL(framework: ProjectDiscovery.resolvedFrameworkVersion(root: context.root))
         let steps = Self.steps(appName: context.appName, hasDatabase: hasDatabase, readsDatabaseURL: readsURL)
         if skipped {
