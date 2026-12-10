@@ -1,5 +1,16 @@
 # Changelog
 
+## Unreleased
+
+- `roost migrate` builds the app quietly and runs its executable directly, so
+  SwiftPM's output no longer comes first; it is printed only when the build
+  fails. On a terminal, with an app on Spectro 4.1 or later, `up` and `down`
+  show each migration as it runs and a summary, and `status` draws a table.
+  The app's standard error is then printed when it exits. Through a pipe or
+  in a file, and with an app on an older Spectro, the app's text passes
+  through unchanged. Ctrl+C reaches the app, and `roost migrate` exits with
+  the app's status.
+
 ## 3.1.0 — 2026-12-10
 
 Generated resources use swift-roost's `@Resource` macro. Generated apps depend
