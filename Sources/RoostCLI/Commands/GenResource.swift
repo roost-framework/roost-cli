@@ -5,11 +5,12 @@ import Foundation
 struct GenResource: AsyncParsableCommand {
     static let configuration = CommandConfiguration(
         commandName: "resource",
-        abstract: "Generate a complete CRUD resource (model, context, controller, views, migration)"
+        abstract: "Generate a complete CRUD resource (model, context, controller, views, migration)",
+        discussion: "Without a model name, asks for the model, its fields and what it serves in the terminal."
     )
 
-    @Argument(help: "Model name in PascalCase (e.g. Post)")
-    var name: String
+    @Argument(help: "Model name in PascalCase (e.g. Post). Leave it out to be asked.")
+    var name: String?
 
     @Argument(help: "Fields in name:type format (e.g. title:string body:text published:bool)")
     var fields: [String] = []
@@ -33,6 +34,14 @@ struct GenResource: AsyncParsableCommand {
     var live = false
 
     func run() async throws {
+        guard let name else {
+            guard !(json || both || modelOnly || bare || live) && scope == nil else {
+                throw ValidationError("Pass the model name with these options, or leave the options out to be asked.")
+            }
+            let wizard = try GeneratorWizard.inTerminal(try resolveProject(), example: "roost gen resource Post title:string")
+            guard let answers = wizard.resource() else { return }
+            return try await GenResource.parse(answers.arguments).run()
+        }
         guard [json, both, modelOnly].filter({ $0 }).count <= 1 else {
             throw ValidationError("Choose one of --json, --both or --model-only.")
         }

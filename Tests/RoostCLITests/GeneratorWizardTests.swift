@@ -1,0 +1,161 @@
+import Foundation
+import Testing
+@testable import RoostCLI
+
+/// Answers the wizard's questions from a script, as someone at the terminal would.
+final class ScriptedPrompter: Prompter {
+    private var answers: [String]
+    private(set) var questions: [String] = []
+    private(set) var rejections: [String] = []
+    private(set) var said: [String] = []
+
+    init(_ answers: [String]) {
+        self.answers = answers
+    }
+
+    var unanswered: [String] { answers }
+
+    private func next(_ question: String) -> String? {
+        questions.append(question)
+        guard !answers.isEmpty else {
+            Issue.record("No answer left for '\(question)'")
+            return nil
+        }
+        return answers.removeFirst()
+    }
+
+    func ask(_ question: String, hint: String?, check: @escaping (String) -> String?) -> String {
+        while let answer = next(question) {
+            guard let failure = check(answer) else { return answer }
+            rejections.append(failure)
+        }
+        return ""
+    }
+
+    /// As in the terminal: type to filter the options, then Enter takes the first one left.
+    func choose<Value>(_ question: String, hint: String?, filter: Bool, options: [Choice<Value>]) -> Value {
+        let answer = next(question) ?? ""
+        guard let choice = options.first(where: { answer.isEmpty || $0.label.localizedCaseInsensitiveContains(answer) }) else {
+            Issue.record("No option of '\(question)' contains '\(answer)'")
+            return options[0].value
+        }
+        return choice.value
+    }
+
+    func confirm(_ question: String, default answer: Bool) -> Bool {
+        guard let reply = next(question), !reply.isEmpty else { return answer }
+        return reply == "y"
+    }
+
+    func say(_ text: String) {
+        said.append(text)
+    }
+}
+
+@Suite("Generator wizard")
+struct GeneratorWizardTests {
+    let app = GeneratorWizard.Project(models: ["Monitor", "User", "UserToken"], hasLayout: true)
+
+    @Test("Answers become the one-line gen schema command")
+    func schemaCommand() throws {
+        let prompter = ScriptedPrompter([
+            "check", "Monitor", "Check",
+            "monitor", "", "",
+            "status", "string", "",
+            "latency_ms", "int", "optional",
+            "",
+            "y",
+        ])
+        let answers = try #require(GeneratorWizard(prompter: prompter, project: app).schema())
+        #expect(answers == .init(name: "Check", fields: ["monitor:reference", "status:string", "latency_ms:int?"]))
+        #expect(answers.command("roost gen schema") == "roost gen schema Check monitor:reference status:string 'latency_ms:int?'")
+        #expect(prompter.rejections.count == 2)
+        #expect(prompter.unanswered.isEmpty)
+        let recap = try #require(prompter.said.first)
+        #expect(recap.contains(#""monitor_id" UUID NOT NULL REFERENCES "monitors"("id")"#))
+        #expect(recap.contains("latencyMs: Int?"))
+        _ = try GenSchema.parse(answers.arguments)
+    }
+
+    @Test("Declining to generate returns nothing")
+    func decline() {
+        let prompter = ScriptedPrompter(["Check", "", "n"])
+        #expect(GeneratorWizard(prompter: prompter, project: app).schema() == nil)
+        #expect(prompter.said.last == "Nothing generated.")
+    }
+
+    @Test("A reference to another model is renamed after it")
+    func referenceToOtherModel() throws {
+        let prompter = ScriptedPrompter(["Post", "owner", "ref", "User", "", "", "y"])
+        let answers = try #require(GeneratorWizard(prompter: prompter, project: app).schema())
+        #expect(answers.fields == ["user:reference"])
+        #expect(prompter.said.contains { $0.contains("the field is user") })
+    }
+
+    @Test("A reference to a model not generated yet keeps its name, without asking for the model")
+    func referenceToMissingModel() throws {
+        let prompter = ScriptedPrompter(["Post", "account_id", "", "optional", "", "y"])
+        let answers = try #require(GeneratorWizard(prompter: prompter, project: .init(models: [], hasLayout: true)).schema())
+        #expect(answers.fields == ["account_id:reference?"])
+        #expect(!prompter.questions.contains { $0.contains("point to") })
+    }
+
+    @Test("A field name is asked again when it is taken, reserved or not an identifier")
+    func fieldNames() throws {
+        let prompter = ScriptedPrompter(["Tag", "label", "", "list", "label", "created_at", "Label", "count", "int", "", "", "y"])
+        let answers = try #require(GeneratorWizard(prompter: prompter, project: app).schema())
+        #expect(answers.fields == ["label:string[]", "count:int"])
+        #expect(prompter.rejections.count == 3)
+        #expect(answers.command("roost gen schema") == "roost gen schema Tag 'label:string[]' count:int")
+    }
+
+    @Test("Resource answers add the output, --bare and --scope options")
+    func resourceOptions() throws {
+        let json = ScriptedPrompter(["Todo", "title", "", "", "", "JSON", "y", "y"])
+        let answers = try #require(GeneratorWizard(prompter: json, project: app).resource())
+        #expect(answers.arguments == ["Todo", "title:string", "--json", "--scope", "user_id"])
+        #expect(json.said.first?.contains(#""user_id" UUID NOT NULL REFERENCES "users"("id")"#) == true)
+        let command = try GenResource.parse(answers.arguments)
+        #expect(command.json && command.scope == "user_id")
+
+        let bare = ScriptedPrompter(["Todo", "", "HTML pages", "n", "n", "y"])
+        #expect(GeneratorWizard(prompter: bare, project: app).resource()?.options == ["--bare"])
+    }
+
+    @Test("Without a layout, a resource is not offered HTML pages, and without User, no scope")
+    func resourceWithoutLayout() throws {
+        let prompter = ScriptedPrompter(["Todo", "", "", "y"])
+        let answers = try #require(GeneratorWizard(prompter: prompter, project: .init(models: [], hasLayout: false)).resource())
+        #expect(answers.options == ["--json"])
+        #expect(prompter.unanswered.isEmpty)
+    }
+
+    @Test("Typing a type's name leaves only that type", arguments: FieldType.allCases.map(\.rawValue) + ["reference"])
+    func typeFilter(name: String) {
+        let matches = GeneratorWizard.kinds(for: "value", models: []).filter { $0.label.localizedCaseInsensitiveContains(name) }
+        #expect(matches.map(\.label).map { String($0.prefix { $0 != " " }) } == [name])
+    }
+
+    @Test("The likeliest type comes first", arguments: [
+        ("monitor", "reference"), ("monitor_id", "reference"), ("checked_at", "date"), ("is_up", "bool"), ("status", "string"),
+    ])
+    func guesses(field: String, type: String) {
+        let first = GeneratorWizard.kinds(for: field, models: ["Monitor"]).first?.label
+        #expect(first?.hasPrefix(type + " ") == true)
+    }
+
+    @Test("The project's models are its model files")
+    func projectModels() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let source = root.appendingPathComponent("Sources/Demo")
+        try FileManager.default.createDirectory(at: source.appendingPathComponent("Models"), withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(at: source.appendingPathComponent("Views"), withIntermediateDirectories: true)
+        for file in ["Models/Monitor.swift", "Models/Check.swift", "Models/README.md", "Views/layout.esw"] {
+            try "".write(to: source.appendingPathComponent(file), atomically: true, encoding: .utf8)
+        }
+        let project = GeneratorWizard.Project(ProjectContext(root: root.path, appName: "Demo"))
+        #expect(project.models == ["Check", "Monitor"])
+        #expect(project.hasLayout)
+    }
+}

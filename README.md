@@ -79,6 +79,17 @@ unavailable. The page, `Live/TasksLive.swift`, is registered in App.swift's
 before this release also need a `// roost:services` marker, which the generator
 asks for.
 
+Fields are `name:type`, with the types `string`, `text`, `int`, `double`,
+`bool`, `date`, `uuid`, `json`, `data`, and `reference`. Add `?` for a column
+that can be NULL and `[]` for a Postgres array, and quote them in zsh:
+`'latency_ms:int?'`. Run `roost gen schema` or `roost gen resource` without a
+model name to be asked instead: the model, then each field's name, its type from
+a list you filter by typing, whether it is required or a list, and the model a
+reference points to. `gen resource` also asks what the resource serves, whether
+to write out the controller's actions, and, when the app has a `User` model,
+whether each record belongs to the signed-in user. Before writing anything, it
+shows the columns and the one-line command that generates the same files.
+
 Spectro, Nexus, and ESW arrive through SwiftPM as the app's own dependencies;
 there is nothing else to install. ESW compiles templates through its build
 plugin during `swift build`.

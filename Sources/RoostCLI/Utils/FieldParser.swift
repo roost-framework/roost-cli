@@ -113,7 +113,7 @@ struct ParsedField {
 }
 
 /// Supported CLI field types.
-enum FieldType: String {
+enum FieldType: String, CaseIterable {
     case string
     case text
     case int
@@ -179,6 +179,15 @@ enum FieldParser {
         }
     }
 
+    /// Names a model gets on its own, and Swift keywords.
+    static let reservedFieldNames: Set<String> = ["id", "createdAt", "updatedAt", "created_at", "updated_at", "class", "struct", "enum", "let", "var", "self", "default", "return", "switch", "case", "protocol", "import", "extension", "func", "static", "private", "public", "internal", "init", "deinit", "subscript", "repeat", "where", "in", "for", "while", "if", "else", "nil", "true", "false", "try", "throw", "throws"]
+
+    static func validateFieldName(_ name: String) throws {
+        guard name.wholeMatch(of: #/[a-z][a-zA-Z0-9_]*/#) != nil, !reservedFieldNames.contains(name) else {
+            throw FieldParserError.invalidIdentifier(name)
+        }
+    }
+
     static func parse(_ args: [String]) throws -> [ParsedField] {
         let parsed = try args.map { arg in
             let parts = arg.split(separator: ":", maxSplits: 3).map(String.init)
@@ -187,10 +196,7 @@ enum FieldParser {
             }
 
             let name = parts[0]
-            let reserved = ["id", "createdAt", "updatedAt", "created_at", "updated_at", "class", "struct", "enum", "let", "var", "self", "default", "return", "switch", "case", "protocol", "import", "extension", "func", "static", "private", "public", "internal", "init", "deinit", "subscript", "repeat", "where", "in", "for", "while", "if", "else", "nil", "true", "false", "try", "throw", "throws"]
-            guard name.wholeMatch(of: #/[a-z][a-zA-Z0-9_]*/#) != nil, !reserved.contains(name) else {
-                throw FieldParserError.invalidIdentifier(name)
-            }
+            try validateFieldName(name)
             var typeStr = parts[1]
 
             // Check for ? suffix (optional)

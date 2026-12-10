@@ -5,6 +5,16 @@
 Generated resources use swift-roost's `@Resource` macro. Generated apps depend
 on swift-roost 2.6.0 or later and ESW 1.7.0 or later.
 
+- `roost gen schema` and `roost gen resource` without a model name ask for it
+  in the terminal, then for each field: its name, its type from a list you
+  filter by typing, whether it is required, optional or a list, and the model
+  a reference points to. The list puts first the type a name suggests, such
+  as a reference for `monitor_id` or a date for `checked_at`. `gen resource`
+  also asks what to serve, whether to write out the controller's actions, and,
+  when the app has a `User` model, whether to scope it to the signed-in user.
+  Before generating, it shows the columns and the one-line command, quoted for
+  the shell, that does the same. Without a terminal, a missing model name is
+  an error, as before. roost-cli now needs Noora 0.55.0 or later.
 - `roost gen html`, `gen resource` and `gen live` write a `@Resource`
   controller. Its seven actions are written out as the conventions run them,
   so you can read and change them: change a method to replace its convention,

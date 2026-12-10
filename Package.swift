@@ -17,7 +17,7 @@ let package = Package(
         ),
         .package(
             url: "https://github.com/tuist/Noora",
-            .upToNextMajor(from: "0.15.0")
+            .upToNextMajor(from: "0.55.0")
         ),
     ],
     targets: [
