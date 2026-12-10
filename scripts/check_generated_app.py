@@ -234,7 +234,8 @@ def main():
     parser.add_argument("--ecosystem", type=Path)
     parser.add_argument("--published-framework", action="store_true",
                         help="Use published Roost with all local dependency overrides removed")
-    parser.add_argument("--work-dir", type=Path)
+    parser.add_argument("--work-dir", type=Path,
+                        help="Keep the app and logs here; without it, a temporary workspace is removed after a passing run")
     parser.add_argument("--prepare-only", action="store_true")
     parser.add_argument("--release", action="store_true", help="Also build and exercise the optimized release executable")
     parser.add_argument("--reuse", action="store_true", help="Resume a previously prepared, owned fixture while debugging")
@@ -328,7 +329,12 @@ def main():
                 server.kill()
                 server.wait()
         run(["dropdb", "--force", "--if-exists", env["DB_NAME"]], env=pg_env)
-    print("Acceptance passed; owned database removed. Logs remain in the workspace.", flush=True)
+    if options.work_dir:
+        print("Acceptance passed; owned database removed. Logs remain in the workspace.", flush=True)
+    else:
+        # A built app takes several gigabytes; a failed run keeps its workspace for the logs.
+        shutil.rmtree(workspace)
+        print("Acceptance passed; owned database and temporary workspace removed.", flush=True)
 
 
 if __name__ == "__main__":

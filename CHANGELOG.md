@@ -11,6 +11,9 @@
 - `gen dockerfile` names `ROOST_SECRET_KEY_BASE` among the settings for an app
   whose sessions live in a cookie.
 - Generated apps depend on swift-roost 3.3.0 or later.
+- `scripts/check_generated_app.py` removes its temporary workspace after a
+  passing run. Each run left its built app and logs, about 3.7 GB, in the
+  temporary folder. A failed run, or one given `--work-dir`, keeps them.
 
 ## 3.5.0 — 2026-12-10
 
