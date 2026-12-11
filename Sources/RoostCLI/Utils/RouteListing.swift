@@ -19,8 +19,8 @@ struct ListedRoute: Equatable {
     var endpoint: String?
 }
 
-/// Reads what an app's `routes` command prints: JSON Lines from swift-roost releases after
-/// 3.4.0 (protocol 1, defined in swift-roost's `RouteListing.swift`), or the text table
+/// Reads what an app's `routes` command prints: JSON Lines from swift-roost 3.5.0
+/// and later (protocol 1, defined in swift-roost's `RouteListing.swift`), or the text table
 /// that every release prints, `METHOD  PATH` per line.
 enum RouteListing {
     static let protocolVersion = 1

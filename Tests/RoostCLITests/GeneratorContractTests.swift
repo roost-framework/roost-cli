@@ -421,7 +421,7 @@ struct GeneratorContractTests {
         let manifest = ProjectTemplates.packageSwift(appName: "Probe", includeDB: true, includeESW: true)
         #expect(manifest.contains(#"swift-roost", from: "\#(RoostCLI.frameworkVersion)")"#))
         #expect(!manifest.contains("RichTerminal"))
-        #expect(manifest.contains(#"ESW.git", from: "1.9.0")"#))
+        #expect(manifest.contains(#"ESW.git", from: "1.14.0")"#))
     }
 
     @Test("Generated apps support the macOS release swift-roost requires")

@@ -5,10 +5,10 @@ import Foundation
 struct Routes: AsyncParsableCommand {
     static let configuration = CommandConfiguration(
         commandName: "routes",
-        abstract: "List the app's routes in matching order, like mix phx.routes",
+        abstract: "List the app's routes in the order the app declares them, like mix phx.routes",
         discussion: """
             On a terminal, draws the routes in a table, with the controller action or live page that handles \
-            each when the app's swift-roost names them (releases after 3.4.0). The endpoints a live page adds \
+            each when the app's swift-roost names them (3.5.0 and later). The endpoints a live page adds \
             under _live/ are folded into the page.
 
               roost routes                 every route

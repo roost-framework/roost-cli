@@ -10,7 +10,7 @@ You need Swift 6.3 or later on macOS 15+ or Linux.
 
 ```sh
 brew install mint
-mint install roost-framework/roost-cli@3.7.1
+mint install roost-framework/roost-cli@3.8.0
 roost --version
 ```
 
@@ -20,7 +20,7 @@ Without Mint, for example on Linux, build from a checkout and copy
 `.build/release/roost` to a directory on your `PATH`:
 
 ```sh
-git clone --branch 3.7.1 --depth 1 https://github.com/roost-framework/roost-cli.git
+git clone --branch 3.8.0 --depth 1 https://github.com/roost-framework/roost-cli.git
 cd roost-cli
 swift build -c release --product roost
 ```
@@ -45,7 +45,7 @@ db setup` prepares the test database. `roost routes` lists every route, like
 server's configuration; they need swift-roost 2.4.0 or later in the app.
 
 On a terminal, `roost routes` draws a table with each route's method, its path
-and, from swift-roost releases after 3.4.0, the controller action or live page
+and, from swift-roost 3.5.0, the controller action or live page
 that handles it (`MonitorController#show`, `MonitorsLive live`, `closure`). The
 client, stream and event endpoints that a live page adds under `_live/` are
 folded into the page; `--all` lists them. `roost routes monitors` keeps the

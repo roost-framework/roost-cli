@@ -1,8 +1,8 @@
 # Changelog
 
-## Unreleased
+## 3.8.0 — 2026-12-11
 
-Every command now looks like `roost migrate`: `roost routes` draws a table,
+Generated apps move to swift-roost 3.5.0 and ESW 1.14.0. Every command now looks like `roost migrate`: `roost routes` draws a table,
 generators print their changes Rails-style with the next steps, and `roost
 build`, `roost server` and `roost db` show their progress as steps.
 
@@ -10,7 +10,7 @@ build`, `roost server` and `roost db` show their progress as steps.
   in its colour (GET green, POST blue, PUT and PATCH amber, DELETE red), the
   `:parameters` of each path set apart, and a summary: `32 routes: 15 GET, 7
   POST, 5 PUT, 2 PATCH, 3 DELETE`. With an app on a swift-roost release that
-  prints `App routes --format json` (after 3.4.0), a Handler column names the
+  prints `App routes --format json` (3.5.0 and later), a Handler column names the
   controller action, `MonitorController#show`, the live page, `MonitorsLive
   live`, or `closure`. The three endpoints a live page adds under `_live/` are
   left out, and the summary says how many; `--all` lists them. An app on an
@@ -55,7 +55,7 @@ build`, `roost server` and `roost db` show their progress as steps.
   Each page had its own copy of the fields, so a change to the form had to be
   made twice.
 - The generated edit view fills its form with `FormValues(todo,
-  TodosContext.permitted)`, from swift-roost's next release, which reads every
+  TodosContext.permitted)`, from swift-roost 3.5.0, which reads every
   permitted field from the record. It listed each field by hand, so a field
   added to `permitted` and to the form but not to that list showed empty on the
   edit page, and saving the page set it to `nil` without an error.
@@ -65,6 +65,8 @@ build`, `roost server` and `roost db` show their progress as steps.
   It failed with the system's error alone, so nothing said that the new
   migration or routes weren't registered, and through a pipe the error came
   before the files' lines.
+- Generated apps depend on swift-roost 3.5.0 or later, for `FormValues` and
+  the routes' handlers, and on ESW 1.14.0 or later.
 
 ## 3.7.1 — 2026-12-11
 
