@@ -31,6 +31,36 @@ enum AppLauncher {
         case .failed(let status): return status
         case .executable(let path): executable = path
         }
+        let process = process(executable, arguments: arguments, in: context, environment: environment)
+        return try await drawn ? launchDrawn(process) : launch(process)
+    }
+
+    /// Builds the app when needed, as ``run(_:arguments:drawn:environment:build:)`` does, then
+    /// runs it with its standard output captured and returned once it exits. Its standard
+    /// error passes through. A failed build returns its status and no output.
+    static func output(_ context: ProjectContext, arguments: [String], build: Bool = false) async throws -> (status: Int32, output: Data) {
+        fflush(nil)
+        let executable: String
+        switch try await built(context, force: build) {
+        case .failed(let status): return (status, Data())
+        case .executable(let path): executable = path
+        }
+        let process = process(executable, arguments: arguments, in: context)
+        let output = Pipe()
+        process.standardOutput = output
+        let read = chunks(of: output.fileHandleForReading)
+        let status = try await launch(process) { _ in
+            // Only the child may hold the write end, so reading ends when it exits.
+            try? output.fileHandleForWriting.close()
+        }
+        var data = Data()
+        for await chunk in read { data.append(chunk) }
+        return (status, data)
+    }
+
+    private static func process(
+        _ executable: String, arguments: [String], in context: ProjectContext, environment: [String: String] = [:]
+    ) -> Process {
         let process = Process()
         process.executableURL = URL(fileURLWithPath: executable)
         process.arguments = arguments
@@ -39,8 +69,9 @@ enum AppLauncher {
         process.standardInput = FileHandle.standardInput
         process.standardOutput = FileHandle.standardOutput
         process.standardError = FileHandle.standardError
-        return try await drawn ? launchDrawn(process) : launch(process)
+        return process
     }
+
 
     enum Build {
         case executable(String)

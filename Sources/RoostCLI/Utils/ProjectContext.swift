@@ -34,17 +34,22 @@ func resolveProject() throws -> ProjectContext {
 ///   apps ignore unknown arguments and start the server, so they are stopped here instead.
 func runApp(_ arguments: [String], database: Bool = true, minimumFramework: String? = nil, build: Bool = false) async throws {
     let context = try resolveProject()
-    if let minimumFramework, let resolved = ProjectDiscovery.resolvedFrameworkVersion(root: context.root),
-       isVersion(resolved, olderThan: minimumFramework) {
-        RoostUI.noora.error(.alert(
-            "roost \(arguments[0]) needs swift-roost \(minimumFramework) or later; this app resolved \(resolved).",
-            takeaways: ["Run \(.command("swift package update swift-roost")), then try again."]
-        ))
-        throw ExitCode.failure
-    }
+    if let minimumFramework { try requireFramework(minimumFramework, for: arguments[0], in: context) }
     if database { try DevDatabase.start(root: context.root, appName: context.appName) }
     let status = try await AppLauncher.run(context, arguments: arguments, build: build)
     if status != 0 { throw ExitCode(status) }
+}
+
+/// Stops `roost <command>` when the app resolved a swift-roost older than `minimum`, the
+/// release that added the app's own command: older apps ignore unknown arguments and start the server.
+func requireFramework(_ minimum: String, for command: String, in context: ProjectContext) throws {
+    guard let resolved = ProjectDiscovery.resolvedFrameworkVersion(root: context.root),
+          isVersion(resolved, olderThan: minimum) else { return }
+    RoostUI.noora.error(.alert(
+        "roost \(command) needs swift-roost \(minimum) or later; this app resolved \(resolved).",
+        takeaways: ["Run \(.command("swift package update swift-roost")), then try again."]
+    ))
+    throw ExitCode.failure
 }
 
 /// `--build`, for the commands that run the app's executable.
