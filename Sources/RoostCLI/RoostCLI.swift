@@ -1,4 +1,5 @@
 import ArgumentParser
+import Foundation
 
 @main
 struct RoostCLI: AsyncParsableCommand {
@@ -20,4 +21,16 @@ struct RoostCLI: AsyncParsableCommand {
             Build.self,
         ]
     )
+
+    /// Names a mistyped command, such as `migrations` for `migrate`, before parsing.
+    static func main() async {
+        let arguments: [String]
+        do {
+            arguments = try CommandSuggestions.check(Array(CommandLine.arguments.dropFirst()), root: Self.self)
+        } catch {
+            FileHandle.standardError.write(Data(error.report.utf8))
+            Foundation.exit(ExitCode.validationFailure.rawValue)
+        }
+        await main(arguments)
+    }
 }
