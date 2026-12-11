@@ -1,6 +1,10 @@
 # Changelog
 
-## Unreleased
+## 3.6.0 — 2026-12-11
+
+Generated apps keep their sessions in an encrypted cookie, so a developer
+stays signed in across the restarts of `roost server`. Generated apps move to
+swift-roost 3.3.0.
 
 - Generated apps keep their sessions in an encrypted cookie, with swift-roost
   3.3.0's `CookieSessionStore`, where they used `MemorySessionStore`. A
