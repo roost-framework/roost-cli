@@ -18,7 +18,7 @@ struct GenDockerfile: AsyncParsableCommand {
         var skipped = false
 
         if FileManager.default.fileExists(atPath: dockerfilePath) {
-            RoostUI.noora.warning(.alert("Dockerfile already exists — skipping."))
+            print(RoostUI.change("skip", "Dockerfile, which exists", .muted))
             skipped = true
         } else {
             try FileCreator.create(
@@ -29,7 +29,7 @@ struct GenDockerfile: AsyncParsableCommand {
         }
 
         if FileManager.default.fileExists(atPath: dockerignorePath) {
-            RoostUI.noora.warning(.alert(".dockerignore already exists — skipping."))
+            print(RoostUI.change("skip", ".dockerignore, which exists", .muted))
             skipped = true
         } else {
             try FileCreator.create(

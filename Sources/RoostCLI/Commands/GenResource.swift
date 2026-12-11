@@ -48,8 +48,15 @@ struct GenResource: AsyncParsableCommand {
         let plan = try plan(in: context)
         let app = try ProjectEditor.registeredApp(in: context, routes: plan.registrations, migrations: plan.migrations)
         try FileCreator.create(plan.files, in: context.root)
-        if !plan.registrations.isEmpty || !plan.migrations.isEmpty { try app.1.write(toFile: app.0, atomically: true, encoding: .utf8) }
-        RoostUI.noora.success(.alert("Resource \(.primary(name)) generated and registered. Run 'roost migrate', or 'roost db setup' if the database doesn't exist yet, then 'swift test'."))
+        if !plan.registrations.isEmpty || !plan.migrations.isEmpty { try FileCreator.update(app, in: context.root) }
+        let routes = modelOnly ? "" : json ? " and its routes under /api" : " and its routes"
+        let segment = toLowerFirst(pluralize(name))
+        RoostUI.noora.success(.alert(
+            "Generated \(.primary(name))\(routes).",
+            takeaways: GeneratorSteps.migrate(table: pluralize(toSnakeCaseFromPascal(name)))
+                + (modelOnly ? [] : ["Run \(.command("roost routes \(segment)")) to list its routes, then \(.command("roost server")) and open /\(json ? "api/" : "")\(segment)"])
+                + ["Run \(.command("swift test"))"]
+        ))
     }
 
     /// What the wizard shows before it asks to generate.

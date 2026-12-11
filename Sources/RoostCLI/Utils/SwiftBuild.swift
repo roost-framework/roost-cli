@@ -3,16 +3,26 @@ import Foundation
 /// Runs `swift build` for `roost build` and `roost server`, and shows the compiler's
 /// diagnostics without the rest of what SwiftPM prints.
 enum SwiftBuild {
-    struct Outcome {
+    struct Outcome: Sendable {
         var succeeded: Bool
         /// The errors and warnings shown, as in `2 errors, 1 warning`. `nil` without any.
         var count: String?
+        /// The diagnostics to print, or the end of SwiftPM's output when a build failed without one.
+        var report: [String] = []
+
+        func printReport() {
+            for line in report { print(line) }
+            // Through a pipe these lines are buffered: write them before the caller reports on standard error.
+            fflush(nil)
+        }
     }
 
-    /// Builds the package in `root`.
+    /// Builds the package in `root`, and returns the report to print.
     ///
     /// `verbose` leaves the terminal to `swift build`, which then prints everything itself.
-    static func run(in root: String, verbose: Bool) -> Outcome {
+    /// `progress` receives the step count, such as `12/340`, as SwiftPM prints it; without
+    /// it, a terminal shows the count on a line of its own.
+    static func run(in root: String, verbose: Bool, progress: ((String) -> Void)? = nil) -> Outcome {
         let process = Process()
         process.executableURL = URL(fileURLWithPath: "/usr/bin/env")
         process.arguments = ["swift", "build"]
@@ -35,13 +45,13 @@ enum SwiftBuild {
 
         // Only the build may hold the write end, so reading ends when it exits.
         try? pipe.fileHandleForWriting.close()
-        let live = isatty(STDOUT_FILENO) != 0
+        let live = progress == nil && isatty(STDOUT_FILENO) != 0
         var output = Data()
         while case let chunk = pipe.fileHandleForReading.availableData, !chunk.isEmpty {
             output += chunk
             let lines = String(decoding: chunk, as: UTF8.self).split(separator: "\n")
-            if live, let step = lines.reversed().lazy.compactMap(BuildOutput.progress).first {
-                show(RoostUI.paint(.muted, "  Building \(step)"))
+            if let step = lines.reversed().lazy.compactMap(BuildOutput.progress).first {
+                if let progress { progress(step) } else if live { show(RoostUI.paint(.muted, "  Building \(step)")) }
             }
         }
         if live { show("") }
@@ -51,14 +61,35 @@ enum SwiftBuild {
         let text = String(decoding: output, as: UTF8.self)
         let diagnostics = BuildOutput.diagnostics(in: text)
         let base = base(of: diagnostics, root: root)
-        for line in BuildOutput.report(diagnostics, root: base, paint: RoostUI.paint) { print(line) }
+        var report = BuildOutput.report(diagnostics, root: base, paint: RoostUI.paint)
         if !succeeded, !diagnostics.contains(where: { $0.severity == .error }) {
-            for line in BuildOutput.tail(of: text) { print(line) }
-            print(RoostUI.paint(.muted, "Run again with --verbose for everything swift build printed."))
+            report += BuildOutput.tail(of: text)
+            report.append(RoostUI.paint(.muted, "Run again with --verbose for everything swift build printed."))
         }
-        // Through a pipe these lines are buffered: write them before the caller reports on standard error.
-        fflush(nil)
-        return Outcome(succeeded: succeeded, count: BuildOutput.count(diagnostics, root: base))
+        return Outcome(succeeded: succeeded, count: BuildOutput.count(diagnostics, root: base), report: report)
+    }
+
+    /// Builds `product` under a progress step on standard error, as `roost migrate` builds the
+    /// app: `✔ Built Shop [4.2s]`, or `⨯ Building Shop failed`. The report is left to print.
+    static func step(_ product: String, in root: String, rebuild: Bool = false) async -> Outcome {
+        struct Failed: Error { let outcome: Outcome }
+        let (doing, done) = rebuild ? ("Rebuilding", "Rebuilt") : ("Building", "Built")
+        // Off a terminal, Noora prints each update on a line of its own: leave the count out there.
+        let counting = isatty(STDERR_FILENO) != 0
+        do {
+            return try await RoostUI.status.progressStep(
+                message: "\(doing) \(product)", successMessage: "\(done) \(product)",
+                errorMessage: "\(doing) \(product) failed", showSpinner: true
+            ) { update in
+                let outcome = run(in: root, verbose: false, progress: counting ? { update("\(doing) \(product) \($0)") } : nil)
+                if !outcome.succeeded { throw Failed(outcome: outcome) }
+                return outcome
+            }
+        } catch let failed as Failed {
+            return failed.outcome
+        } catch {
+            return Outcome(succeeded: false)
+        }
     }
 
     /// The path the compiler names `root` by in `diagnostics`: its real path, which a

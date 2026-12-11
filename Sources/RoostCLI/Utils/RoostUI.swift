@@ -57,6 +57,12 @@ enum RoostUI {
         return child.format(styled)
     }
 
+    /// A change to a file, aligned as Rails and Phoenix generators print theirs:
+    /// `  create  Sources/Shop/Models/Post.swift`. The verb is padded before it is coloured.
+    static func change(_ verb: String, _ path: String, _ tone: Tone, paint: Paint = RoostUI.paint) -> String {
+        "  \(paint(tone, verb.padding(toLength: 8, withPad: " ", startingAt: 0)))\(path)"
+    }
+
     /// Prints a line of `roost server`'s own, which its `[roost]` prefix sets apart from the app's output.
     static func log(_ message: String, _ tone: Tone? = nil) {
         print("\(paint(.brand, "[roost]")) \(tone.map { paint($0, message) } ?? message)")

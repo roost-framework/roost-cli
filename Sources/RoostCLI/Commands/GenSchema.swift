@@ -26,7 +26,11 @@ struct GenSchema: AsyncParsableCommand {
         let plan = try plan(name: name, in: context)
         let app = try plan.migrations.isEmpty ? nil : ProjectEditor.registeredApp(in: context, routes: [], migrations: plan.migrations)
         try FileCreator.create(plan.files, in: context.root)
-        if let app { try app.1.write(toFile: app.0, atomically: true, encoding: .utf8) }
+        if let app { try FileCreator.update(app, in: context.root) }
+        RoostUI.noora.success(.alert(
+            "Generated \(.primary(name)) and its migration.",
+            takeaways: GeneratorSteps.migrate(table: pluralize(toSnakeCaseFromPascal(name)))
+        ))
     }
 
     /// What the wizard shows before it asks to generate.

@@ -64,8 +64,6 @@ struct New: AsyncParsableCommand {
             throw ExitCode.failure
         }
 
-        RoostUI.noora.info(.alert("Creating \(.primary(appName))..."))
-
         let includeDB = !noDb
         let includeESW = !noEsw
 
@@ -195,12 +193,36 @@ struct New: AsyncParsableCommand {
         )
 
         RoostUI.noora.success(.alert(
-            "Project \(.primary(appName)) created",
-            takeaways: [
-                "cd \(.command(appName))",
-                "roost server",
-            ]
+            "Created \(.primary(appName)).",
+            takeaways: Self.nextSteps(appName: appName, database: includeDB)
         ))
+    }
+
+    /// What to run once the app exists.
+    static func nextSteps(appName: String, database: Bool) -> [TerminalText] {
+        ["\(.command("cd \(appName)"))"]
+            + (database ? ["\(.command("roost db setup")) starts a Postgres container and creates the app's database"] : [])
+            + ["\(.command("roost server")) builds and serves the app at http://127.0.0.1:8080, rebuilding when you save"]
+    }
+
+    /// Downloads `url` to `destination` under a progress step, and prints `  create  <path>`.
+    /// A failed download is reported with how to finish it by hand.
+    private func download(_ name: String, from url: URL, to destination: String, as path: String, manually: [TerminalText] = []) async -> Bool {
+        do {
+            try await RoostUI.status.progressStep(
+                message: "Downloading \(name)", successMessage: "Downloaded \(name)",
+                errorMessage: "Downloading \(name) failed", showSpinner: true
+            ) { _ in try await Downloader.download(from: url, to: destination) }
+            fflush(nil)
+            print(RoostUI.change("create", path, .success))
+            return true
+        } catch {
+            RoostUI.noora.warning(.alert(
+                "Could not download \(name): \(error.localizedDescription)",
+                takeaway: "Download \(url.absoluteString) to \(path)\(manually.isEmpty ? "" : ", ")\(manually.map { $0.plain() }.joined(separator: ", "))"
+            ))
+            return false
+        }
     }
 
     // MARK: - Pico CSS Setup
@@ -211,19 +233,7 @@ struct New: AsyncParsableCommand {
         let picoURL = URL(string: "https://cdn.jsdelivr.net/npm/@picocss/pico@2/css/\(picoFileName)")!
         let picoDestination = (projectDir as NSString).appendingPathComponent("Public/css/pico.min.css")
 
-        RoostUI.noora.info(.alert("Downloading Pico CSS (\(.primary(color)))..."))
-
-        do {
-            try await Downloader.download(from: picoURL, to: picoDestination)
-            RoostUI.noora.success(.alert("create  \(.muted("Public/css/pico.min.css"))"))
-        } catch {
-            RoostUI.noora.warning(.alert(
-                "Could not download Pico CSS: \(error.localizedDescription)"
-            ))
-            RoostUI.noora.info(.alert(
-                "You can manually download it from \(picoURL.absoluteString)"
-            ))
-        }
+        _ = await download("Pico CSS (\(color))", from: picoURL, to: picoDestination, as: "Public/css/pico.min.css")
 
         // Create app.css
         try FileCreator.create(
@@ -243,27 +253,9 @@ struct New: AsyncParsableCommand {
         )!
         let tailwindDestination = (projectDir as NSString).appendingPathComponent(".build/tailwindcss")
 
-        RoostUI.noora.info(.alert("Downloading Tailwind CSS CLI..."))
-
-        do {
-            try await Downloader.download(from: tailwindURL, to: tailwindDestination)
-
-            // Make binary executable
-            try FileManager.default.setAttributes(
-                [.posixPermissions: 0o755],
-                ofItemAtPath: tailwindDestination
-            )
-            RoostUI.noora.success(.alert("create  \(.muted(".build/tailwindcss"))"))
-        } catch {
-            RoostUI.noora.warning(.alert(
-                "Could not download Tailwind CSS CLI: \(error.localizedDescription)"
-            ))
-            RoostUI.noora.info(.alert(
-                "You can manually download it from \(tailwindURL.absoluteString)"
-            ))
-            RoostUI.noora.info(.alert(
-                "Place the binary at .build/tailwindcss and make it executable."
-            ))
+        if await download("the Tailwind CSS CLI", from: tailwindURL, to: tailwindDestination, as: ".build/tailwindcss",
+                          manually: ["then make it executable"]) {
+            try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: tailwindDestination)
         }
 
         // Tailwind v4 is configured in CSS and detects template sources itself.

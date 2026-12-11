@@ -32,11 +32,14 @@ func resolveProject() throws -> ProjectContext {
 ///
 /// - Parameter minimumFramework: The swift-roost release that added the command. Older
 ///   apps ignore unknown arguments and start the server, so they are stopped here instead.
-func runApp(_ arguments: [String], database: Bool = true, minimumFramework: String? = nil, build: Bool = false) async throws {
+func runApp(
+    _ arguments: [String], database: Bool = true, minimumFramework: String? = nil, build: Bool = false,
+    drawn: AppLauncher.Drawing? = nil
+) async throws {
     let context = try resolveProject()
     if let minimumFramework { try requireFramework(minimumFramework, for: arguments[0], in: context) }
     if database { try DevDatabase.start(root: context.root, appName: context.appName) }
-    let status = try await AppLauncher.run(context, arguments: arguments, build: build)
+    let status = try await AppLauncher.run(context, arguments: arguments, drawn: drawn, build: build)
     if status != 0 { throw ExitCode(status) }
 }
 

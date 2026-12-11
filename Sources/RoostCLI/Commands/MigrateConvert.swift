@@ -80,7 +80,7 @@ extension Migrate {
 
         /// A change, as Rails and Phoenix generators print theirs: `  move    <from> → <to>`.
         static func line(_ step: (verb: String, path: String), tone: Tone) -> String {
-            "  \(RoostUI.paint(tone, step.verb.padding(toLength: 8, withPad: " ", startingAt: 0)))\(step.path)"
+            RoostUI.change(step.verb, step.path, tone)
         }
 
         /// The IDs that `<App> migrate plan` prints, each on a line of its own as `-- <id>`.

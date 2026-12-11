@@ -21,7 +21,7 @@ enum FileCreator {
         hintAtRegistry(files.map(\.0))
     }
 
-    /// Creates a file at the given path relative to `baseDir`, logging with Noora.
+    /// Creates a file at the given path relative to `baseDir`, and prints `  create  <path>`.
     static func create(
         at relativePath: String,
         in baseDir: String,
@@ -29,6 +29,14 @@ enum FileCreator {
     ) throws {
         try write(at: relativePath, in: baseDir, content: content)
         hintAtRegistry([relativePath])
+    }
+
+    /// Writes the App.swift that ``ProjectEditor/registeredApp(in:routes:plugs:services:migrations:)``
+    /// returned, and prints `  update  Sources/<App>/App.swift`.
+    static func update(_ app: (path: String, content: String), in root: String) throws {
+        try app.content.write(toFile: app.path, atomically: true, encoding: .utf8)
+        let prefix = root.hasSuffix("/") ? root : root + "/"
+        print(RoostUI.change("update", app.path.hasPrefix(prefix) ? String(app.path.dropFirst(prefix.count)) : app.path, .warning))
     }
 
     /// The line printed after a generator writes an SQL migration, in an app without a registry.
@@ -59,6 +67,14 @@ enum FileCreator {
         )
         try Data(content.utf8).write(to: URL(fileURLWithPath: fullPath), options: .withoutOverwriting)
 
-        RoostUI.noora.success(.alert("create  \(.muted(relativePath))"))
+        print(RoostUI.change("create", relativePath, .success))
+    }
+}
+
+/// The next steps generators name after writing their files.
+enum GeneratorSteps {
+    /// Applying the migration that creates `table`.
+    static func migrate(table: String) -> [TerminalText] {
+        ["Run \(.command("roost migrate")) to create the \(table) table, or \(.command("roost db setup")) if the database doesn't exist yet"]
     }
 }

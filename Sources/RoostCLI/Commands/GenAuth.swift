@@ -53,12 +53,15 @@ struct GenAuth: AsyncParsableCommand {
             ("Tests/\(context.appName)Tests/ConfirmationTests.swift", AuthTemplates.confirmationTests(appName: context.appName)),
             ("Tests/\(context.appName)Tests/SettingsTests.swift", AuthTemplates.settingsTests(appName: context.appName)),
         ], in: context.root)
-        try app.1.write(toFile: app.0, atomically: true, encoding: .utf8)
-        RoostUI.noora.success(.alert("""
-            Authentication generated and registered. Run 'roost migrate', or 'roost db setup' if the \
-            database doesn't exist yet, then visit /auth/register, and link /auth/settings from your layout. \
-            Set the sender of confirmation and password reset emails in Notifiers/UserNotifier.swift. \
-            The auth tests use the test database: run 'ROOST_ENV=test roost db setup' before 'swift test'.
-            """))
+        try FileCreator.update(app, in: context.root)
+        RoostUI.noora.success(.alert(
+            "Generated authentication: registration, login, email confirmation, password reset, and settings.",
+            takeaways: GeneratorSteps.migrate(table: "users")
+                + [
+                    "Run \(.command("roost server")) and open /auth/register; link /auth/settings from your layout",
+                    "Set the sender of confirmation and password reset emails in \(source)/Notifiers/UserNotifier.swift",
+                    "The auth tests use the test database: run \(.command("ROOST_ENV=test roost db setup")), then \(.command("swift test"))",
+                ]
+        ))
     }
 }

@@ -7,8 +7,8 @@ struct MigrationStreamTests {
     typealias Item = MigrationStreamReader.Item
 
     /// Feeds `text` in chunks of `size` bytes and returns everything the reader produced.
-    private func read(_ text: String, chunk size: Int = .max) -> [Item] {
-        var reader = MigrationStreamReader()
+    private func read(_ text: String, chunk size: Int = .max, prelude: Bool = false) -> [Item] {
+        var reader = MigrationStreamReader(prelude: prelude)
         let bytes = Array(text.utf8)
         var items: [Item] = []
         var start = 0
@@ -125,5 +125,31 @@ struct MigrationStreamTests {
         let chunk = Data(repeating: UInt8(ascii: "x"), count: MigrationStreamReader.firstLineLimit + 1)
         #expect(reader.feed(chunk) == [.text(chunk)])
         #expect(reader.feed(Data("\n".utf8)) == [.text(Data("\n".utf8))])
+    }
+
+    @Test("With a prelude, as for db setup, each line before the stream is text of its own", arguments: [1, 5, 4096])
+    func prelude(size: Int) {
+        let output = lines(
+            "Created database shop_dev.",
+            #"{"type":"begin","protocol":1,"command":"up"}"#,
+            #"{"type":"summary","command":"up","count":0,"durationMs":1}"#,
+            "Seeded shop_dev from Seeds/dev.sql."
+        )
+        #expect(read(output, chunk: size, prelude: true) == [
+            .text(Data("Created database shop_dev.\n".utf8)),
+            .line(.begin(protocol: 1, command: "up")), .line(.summary(command: "up", count: 0, durationMs: 1)),
+            .text(Data("Seeded shop_dev from Seeds/dev.sql.\n".utf8)),
+        ])
+        // Without one, the same output is not a stream.
+        #expect(text(read(output, chunk: size)) == output)
+    }
+
+    @Test("With a prelude, output that never starts a stream is all text, line by line")
+    func preludeOnly() {
+        let output = lines("Database shop_dev already exists.", "Applied 1700000000_a") + "no newline"
+        #expect(read(output, chunk: 4, prelude: true) == [
+            .text(Data("Database shop_dev already exists.\n".utf8)), .text(Data("Applied 1700000000_a\n".utf8)),
+            .text(Data("no newline".utf8)),
+        ])
     }
 }

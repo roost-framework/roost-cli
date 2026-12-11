@@ -51,6 +51,9 @@ enum MigrationLine: Decodable, Equatable {
 /// as from an app on an older Spectro or one that prints an error first, every byte
 /// passes through unchanged as it arrives. Within a stream, a line that does not decode
 /// passes through as text, and a line of an unknown type is skipped.
+///
+/// With `prelude`, as for `App db setup`, which creates the database before it migrates,
+/// the stream may start on a later line: each line before it is text of its own.
 struct MigrationStreamReader {
     enum Item: Equatable {
         case line(MigrationLine)
@@ -63,6 +66,9 @@ struct MigrationStreamReader {
     private enum State { case undecided, stream, text }
     private var state = State.undecided
     private var buffer = Data()
+    private let prelude: Bool
+
+    init(prelude: Bool = false) { self.prelude = prelude }
 
     /// Consumes a chunk of output and returns what is complete so far.
     mutating func feed(_ chunk: Data) -> [Item] {
@@ -71,17 +77,21 @@ struct MigrationStreamReader {
             return chunk.isEmpty ? [] : [.text(chunk)]
         case .undecided:
             buffer.append(chunk)
-            guard let newline = buffer.firstIndex(of: UInt8(ascii: "\n")) else {
-                return buffer.count > Self.firstLineLimit ? passThrough() : []
+            var items: [Item] = []
+            while let newline = buffer.firstIndex(of: UInt8(ascii: "\n")) {
+                guard let begin = Self.decode(buffer[buffer.startIndex..<newline]),
+                      case .begin(MigrationLine.protocolVersion, _) = begin else {
+                    guard prelude else { return passThrough() }
+                    items.append(.text(Data(buffer[buffer.startIndex...newline])))
+                    buffer = Data(buffer[buffer.index(after: newline)...])
+                    continue
+                }
+                state = .stream
+                let rest = Data(buffer[buffer.index(after: newline)...])
+                buffer = Data()
+                return items + [.line(begin)] + feed(rest)
             }
-            guard let begin = Self.decode(buffer[buffer.startIndex..<newline]),
-                  case .begin(MigrationLine.protocolVersion, _) = begin else {
-                return passThrough()
-            }
-            state = .stream
-            let rest = Data(buffer[buffer.index(after: newline)...])
-            buffer = Data()
-            return [.line(begin)] + feed(rest)
+            return buffer.count > Self.firstLineLimit ? items + passThrough() : items
         case .stream:
             buffer.append(chunk)
             var items: [Item] = []
@@ -134,11 +144,14 @@ enum MigrationStreamRenderer {
     /// Holds the stream's items so a progress step can wait for the line that ends it.
     private final class Feed {
         private var chunks: AsyncStream<Data>.Iterator
-        private var reader = MigrationStreamReader()
+        private var reader: MigrationStreamReader
         private var queue: [MigrationStreamReader.Item] = []
         private var ended = false
 
-        init(_ chunks: AsyncStream<Data>) { self.chunks = chunks.makeAsyncIterator() }
+        init(_ chunks: AsyncStream<Data>, prelude: Bool) {
+            self.chunks = chunks.makeAsyncIterator()
+            reader = MigrationStreamReader(prelude: prelude)
+        }
 
         func next() async -> MigrationStreamReader.Item? {
             while queue.isEmpty {
@@ -156,14 +169,20 @@ enum MigrationStreamRenderer {
 
     private struct Row { let id: String; let status: MigrationLine.Status; let registered: Bool }
 
-    static func render(_ chunks: AsyncStream<Data>) async {
+    /// - Parameters:
+    ///   - prelude: Draw a stream that starts after lines of text, as ``MigrationStreamReader`` reads it.
+    ///   - text: Writes the output that isn't part of the stream.
+    static func render(
+        _ chunks: AsyncStream<Data>, prelude: Bool = false,
+        text write: (Data) -> Void = { FileHandle.standardOutput.write($0) }
+    ) async {
         let noora = RoostUI.child
-        let feed = Feed(chunks)
+        let feed = Feed(chunks, prelude: prelude)
         var rows: [Row] = []
         while let item = await feed.next() {
             switch item {
             case .text(let data):
-                FileHandle.standardOutput.write(data)
+                write(data)
             case .line(.started(let id, let direction)):
                 let (doing, done) = direction == .up ? ("Applying", "Applied") : ("Rolling back", "Rolled back")
                 var held: [MigrationStreamReader.Item] = []
@@ -212,7 +231,8 @@ enum MigrationStreamRenderer {
             let label = row.status.rawValue.capitalized
             let cell: TableCellStyle = switch row.status {
             case .completed: .success(label)
-            case .pending: .warning(label)
+            // Noora draws `.warning` cells in the danger colour; pending is the summary's accent.
+            case .pending: .accent(label)
             case .failed: .danger(label)
             }
             guard missing > 0 else { return [.plain(row.id), cell] }

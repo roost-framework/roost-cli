@@ -28,7 +28,8 @@ struct GenMigration: AsyncParsableCommand {
         let description = toSnakeCaseFromPascal(name).replacing(#/[^a-z0-9_]/#) { _ in "_" }
         guard ProjectDiscovery.hasMigrationRegistry(root: context.root, appName: context.appName) else {
             let migration = ProjectEditor.nextMigration(in: context, description: description, registry: false)
-            return try FileCreator.create(at: migration.path, in: context.root, content: GeneratorTemplates.emptyMigration(description: name))
+            try FileCreator.create(at: migration.path, in: context.root, content: GeneratorTemplates.emptyMigration(description: name))
+            return Self.done(name, path: migration.path)
         }
         // add_post_index, as in the framework's guides, declares AddPostIndex.
         let type = toPascalCase(name)
@@ -44,7 +45,14 @@ struct GenMigration: AsyncParsableCommand {
         }
         let app = try ProjectEditor.registeredApp(in: context, routes: [], migrations: ["\(type)()"])
         try FileCreator.create(at: migration.path, in: context.root, content: GeneratorTemplates.emptySwiftMigration(name: type, id: migration.id))
-        try app.1.write(toFile: app.0, atomically: true, encoding: .utf8)
-        RoostUI.noora.success(.alert("Migration \(.primary(type)) generated and registered. Fill in its change, then run 'roost migrate'."))
+        try FileCreator.update(app, in: context.root)
+        Self.done(type, path: migration.path)
+    }
+
+    private static func done(_ name: String, path: String) {
+        RoostUI.noora.success(.alert(
+            "Generated the \(.primary(name)) migration.",
+            takeaways: ["Write its change in \(path)", "Run \(.command("roost migrate")) to apply it"]
+        ))
     }
 }

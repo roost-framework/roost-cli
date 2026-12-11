@@ -171,3 +171,52 @@ struct RouteListingTests {
         ])
     }
 }
+
+@Suite("Terminal output")
+struct TerminalOutputTests {
+    private let plain: Paint = { _, text in text }
+    private let marked: Paint = { tone, text in "<\(tone)>\(text)</>" }
+
+    @Test("Generators print their changes aligned, padded before the verb is coloured")
+    func changes() {
+        #expect(RoostUI.change("create", "Sources/Shop/App.swift", .success, paint: plain) == "  create  Sources/Shop/App.swift")
+        #expect(RoostUI.change("update", "Sources/Shop/App.swift", .warning, paint: plain) == "  update  Sources/Shop/App.swift")
+        #expect(RoostUI.change("create", "Package.swift", .success, paint: marked) == "  <success>create  </>Package.swift")
+    }
+
+    @Test("Off a terminal, painting leaves text without escape sequences")
+    func plainOffTerminal() {
+        let noora = Noora(theme: RoostUI.theme, terminal: Terminal(isInteractive: false, isColored: false))
+        #expect(noora.format("\(.success("create")) \(.command("roost migrate"))") == "create 'roost migrate'")
+    }
+
+    @Test("The database command's lines read as steps; other lines pass unchanged")
+    func databaseLines() {
+        #expect(DatabaseOutput.format("Created database shop_dev.", paint: plain) == "✔︎ Created database shop_dev")
+        #expect(DatabaseOutput.format("Dropped database shop_dev.", paint: marked) == "<success>✔︎</> Dropped database <brand>shop_dev</>")
+        #expect(DatabaseOutput.format("Seeded shop_dev from Seeds/dev.sql.", paint: plain) == "✔︎ Seeded shop_dev from Seeds/dev.sql")
+        #expect(DatabaseOutput.format("Database shop_dev already exists.", paint: marked) == "<muted>✔︎ Database shop_dev already exists</>")
+        #expect(DatabaseOutput.format("Database shop_dev does not exist.", paint: plain) == "✔︎ Database shop_dev does not exist")
+        #expect(DatabaseOutput.format("Applied 1700000000_create_users", paint: marked) == "Applied 1700000000_create_users")
+    }
+
+    @Test("roost new names the database step only for an app with a database")
+    func newSteps() {
+        #expect(New.nextSteps(appName: "Shop", database: true).map { $0.plain() } == [
+            "'cd Shop'",
+            "'roost db setup' starts a Postgres container and creates the app's database",
+            "'roost server' builds and serves the app at http://127.0.0.1:8080, rebuilding when you save",
+        ])
+        #expect(New.nextSteps(appName: "Shop", database: false).count == 2)
+        #expect(GeneratorSteps.migrate(table: "posts").map { $0.plain() } == [
+            "Run 'roost migrate' to create the posts table, or 'roost db setup' if the database doesn't exist yet",
+        ])
+    }
+
+    @Test("A rebuild names the app, its warnings and its time")
+    func rebuildLine() {
+        #expect(Build.completion(SwiftBuild.Outcome(succeeded: true, count: "1 warning"), appName: "Shop", seconds: 4.21)
+                == "Rebuilt Shop with 1 warning [4.2s].")
+        #expect(Build.failure(SwiftBuild.Outcome(succeeded: false, count: "2 errors")) == "Build failed: 2 errors.")
+    }
+}

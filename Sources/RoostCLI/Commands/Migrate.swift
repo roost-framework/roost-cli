@@ -177,7 +177,7 @@ struct Migrate: AsyncParsableCommand {
         }
         if database { try DevDatabase.start(root: context.root, appName: context.appName) }
         // Only a terminal is drawn on; pipes, files, CI, and a chosen format get the app's output unchanged.
-        let drawn = format == nil && verb != "plan" && isatty(STDOUT_FILENO) != 0
+        let drawn: AppLauncher.Drawing? = format == nil && verb != "plan" && isatty(STDOUT_FILENO) != 0 ? .migrations : nil
         let status = try await AppLauncher.run(
             context, arguments: ["migrate"] + arguments + (credentials?.arguments ?? []), drawn: drawn,
             environment: format.map { [MigrationLine.formatVariable: $0.rawValue] } ?? [:], build: options.build

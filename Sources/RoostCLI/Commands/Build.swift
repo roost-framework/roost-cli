@@ -31,43 +31,59 @@ struct Build: AsyncParsableCommand {
     // MARK: - Standard Build
 
     private func runBuild(cwd: String) async throws {
-        // If Tailwind is configured, compile CSS first
+        let name = ProjectDiscovery.findAppName(in: cwd) ?? (cwd as NSString).lastPathComponent
         if let tailwindBinary = Self.tailwindBinary(in: cwd) {
-            RoostUI.noora.info(.alert("Compiling Tailwind CSS..."))
-
-            let tailwindProcess = Process()
-            tailwindProcess.executableURL = URL(fileURLWithPath: tailwindBinary)
-            tailwindProcess.arguments = [
-                "-i", "Public/css/input.css",
-                "-o", "Public/css/app.css",
-                "--minify",
-            ]
-            tailwindProcess.currentDirectoryURL = URL(fileURLWithPath: cwd)
-
-            try tailwindProcess.run()
-            tailwindProcess.waitUntilExit()
-
-            guard tailwindProcess.terminationStatus == 0 else {
+            struct Failed: Error {}
+            do {
+                try await RoostUI.status.progressStep(
+                    message: "Compiling Tailwind CSS", successMessage: "Compiled Tailwind CSS",
+                    errorMessage: "Compiling Tailwind CSS failed", showSpinner: true
+                ) { _ in if !Self.compileTailwind(tailwindBinary, in: cwd) { throw Failed() } }
+            } catch {
                 RoostUI.noora.error(.alert(
-                    "Tailwind CSS compilation failed.",
-                    takeaways: ["Check Public/css/input.css for errors."]
+                    "Tailwind CSS did not compile Public/css/input.css.",
+                    takeaways: ["Fix the error it printed above, then run \(.command("roost build")) again."]
                 ))
                 throw ExitCode.failure
             }
-
-            RoostUI.noora.success(.alert("Tailwind CSS compiled"))
         }
 
-        // Run swift build
-        RoostUI.noora.info(.alert("Running \(.command("swift build"))..."))
-
-        let build = SwiftBuild.run(in: cwd, verbose: verbose)
+        let build: SwiftBuild.Outcome
+        if verbose {
+            build = SwiftBuild.run(in: cwd, verbose: true)
+        } else {
+            build = await SwiftBuild.step(name, in: cwd)
+            build.printReport()
+        }
         guard build.succeeded else {
-            RoostUI.noora.error(.alert("Build failed\(build.count.map { ": \($0)" } ?? "")"))
+            RoostUI.noora.error(.alert(
+                "\(Self.failure(build))",
+                takeaways: ["Fix \(build.count == nil ? "what swift build reported" : "the errors above"), then run \(.command("roost build")) again."]
+            ))
             throw ExitCode.failure
         }
+        if verbose {
+            RoostUI.noora.success(.alert("Built \(.primary(name))\(build.count.map { " with \($0)" } ?? "")."))
+        } else if let count = build.count {
+            print(RoostUI.paint(.muted, "Built with \(count)."))
+        }
+    }
 
-        RoostUI.noora.success(.alert("Build succeeded\(build.count.map { " with \($0)" } ?? "")"))
+    /// Runs Tailwind once over `Public/css/input.css`, and returns whether it succeeded.
+    private static func compileTailwind(_ binary: String, in cwd: String) -> Bool {
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: binary)
+        process.arguments = ["-i", "Public/css/input.css", "-o", "Public/css/app.css", "--minify"]
+        process.currentDirectoryURL = URL(fileURLWithPath: cwd)
+        // Tailwind prints its banner and timing on standard error; only a failure's message matters.
+        let errors = Pipe()
+        process.standardOutput = FileHandle.nullDevice
+        process.standardError = errors
+        do { try process.run() } catch { return false }
+        let message = errors.fileHandleForReading.readDataToEndOfFile()
+        process.waitUntilExit()
+        if process.terminationStatus != 0 { FileHandle.standardError.write(message) }
+        return process.terminationStatus == 0
     }
 
     // MARK: - Watch Mode
@@ -108,55 +124,48 @@ struct Build: AsyncParsableCommand {
             RoostUI.log("Framework: \(framework)")
         }
 
-        // Initial build
-        RoostUI.log("Building...")
-        let startTime = CFAbsoluteTimeGetCurrent()
-        let build = runBuildSync(cwd: cwd)
-        let duration = CFAbsoluteTimeGetCurrent() - startTime
-
-        if build.succeeded {
-            RoostUI.log(Self.completion(build, seconds: duration), .success)
-
-            // Start Tailwind watch if configured
-            if let tailwindBinary = Self.tailwindBinary(in: cwd) {
-                processManager.startTailwind(binary: tailwindBinary, cwd: cwd)
-            }
-
-            // Start server
-            processManager.startServer(binary: binaryPath, port: port, cwd: root)
-            RoostUI.log("Server started on http://127.0.0.1:\(port)")
+        // The first build, under a progress step as `roost migrate` builds, before the server writes anything.
+        let tailwind = Self.tailwindBinary(in: cwd)
+        let build: SwiftBuild.Outcome
+        if let tailwind, !Self.compileTailwind(tailwind, in: cwd) {
+            build = SwiftBuild.Outcome(succeeded: false)
+        } else if verbose {
+            build = SwiftBuild.run(in: cwd, verbose: true)
         } else {
-            RoostUI.log("\(Self.failure(build)) Watching for changes to retry...", .danger)
+            build = await SwiftBuild.step(appName, in: cwd)
+            build.printReport()
         }
 
-        // Watch for changes
+        if build.succeeded {
+            if let count = build.count { RoostUI.log("Built with \(count).", .warning) }
+            if let tailwind { processManager.startTailwind(binary: tailwind, cwd: cwd) }
+            processManager.startServer(binary: binaryPath, port: port, cwd: root)
+            RoostUI.log("Serving \(appName) at \(RoostUI.paint(.info, "http://127.0.0.1:\(port)")). Watching Sources/ for changes; Ctrl+C stops.")
+        } else {
+            RoostUI.log("\(Self.failure(build)) Fix it and save: roost rebuilds and starts the server.", .danger)
+        }
+
         let sourcesDir = (cwd as NSString).appendingPathComponent("Sources")
-        RoostUI.log("Watching for changes...")
 
         let watcher = FileWatcher(
             paths: [sourcesDir],
             extensions: ["swift", "esw", "hesw", "heex"],
             debounceInterval: 0.3
         ) { changedFiles in
-            for file in changedFiles {
-                let relative = file.replacingOccurrences(of: cwd + "/", with: "")
-                RoostUI.log("Changed: \(relative)")
-            }
-
-            RoostUI.log("Rebuilding...")
+            let names = changedFiles.map { $0.replacingOccurrences(of: cwd + "/", with: "") }
+            RoostUI.log("\(names.count == 1 ? names[0] : "\(names.count) files") changed. Rebuilding \(appName)...")
             let rebuildStart = CFAbsoluteTimeGetCurrent()
 
             let rebuild = self.runBuildSync(cwd: cwd)
             let rebuildDuration = CFAbsoluteTimeGetCurrent() - rebuildStart
 
             if rebuild.succeeded {
-                RoostUI.log(Self.completion(rebuild, seconds: rebuildDuration), .success)
                 processManager.stopServer()
                 processManager.startServer(binary: binaryPath, port: port, cwd: root)
-                RoostUI.log("Server restarted.")
+                RoostUI.log("\(Self.completion(rebuild, appName: appName, seconds: rebuildDuration)) Server restarted.", .success)
             } else {
                 RoostUI.log(
-                    "\(Self.failure(rebuild)) The previous server is still running. Fix the error and save to retry.",
+                    "\(Self.failure(rebuild)) The previous server is still running; fix the error and save to retry.",
                     .danger)
             }
         }
@@ -164,13 +173,13 @@ struct Build: AsyncParsableCommand {
         watcher.start() // Blocks until process exits
     }
 
-    /// `Build complete with 1 warning. (4.2s)`
-    private static func completion(_ build: SwiftBuild.Outcome, seconds: Double) -> String {
-        "Build complete\(build.count.map { " with \($0)" } ?? ""). (\(String(format: "%.1f", seconds))s)"
+    /// `Rebuilt Shop with 1 warning [4.2s].`
+    static func completion(_ build: SwiftBuild.Outcome, appName: String, seconds: Double) -> String {
+        "Rebuilt \(appName)\(build.count.map { " with \($0)" } ?? "") [\(String(format: "%.1f", seconds))s]."
     }
 
     /// `Build failed: 2 errors, 1 warning.`
-    private static func failure(_ build: SwiftBuild.Outcome) -> String {
+    static func failure(_ build: SwiftBuild.Outcome) -> String {
         "Build failed\(build.count.map { ": \($0)" } ?? "")."
     }
 
@@ -201,22 +210,14 @@ struct Build: AsyncParsableCommand {
 
     // MARK: - Synchronous Build Helper
 
+    /// A rebuild, which shows SwiftPM's step count on a line of its own: the server may write
+    /// its log meanwhile, which a spinner would draw over.
     private func runBuildSync(cwd: String) -> SwiftBuild.Outcome {
-        // Tailwind compilation if configured
-        if let tailwindBinary = Self.tailwindBinary(in: cwd) {
-            let tw = Process()
-            tw.executableURL = URL(fileURLWithPath: tailwindBinary)
-            tw.arguments = ["-i", "Public/css/input.css", "-o", "Public/css/app.css", "--minify"]
-            tw.currentDirectoryURL = URL(fileURLWithPath: cwd)
-            do {
-                try tw.run()
-                tw.waitUntilExit()
-                if tw.terminationStatus != 0 { return SwiftBuild.Outcome(succeeded: false) }
-            } catch {
-                return SwiftBuild.Outcome(succeeded: false)
-            }
+        if let tailwindBinary = Self.tailwindBinary(in: cwd), !Self.compileTailwind(tailwindBinary, in: cwd) {
+            return SwiftBuild.Outcome(succeeded: false)
         }
-
-        return SwiftBuild.run(in: cwd, verbose: verbose)
+        let build = SwiftBuild.run(in: cwd, verbose: verbose)
+        build.printReport()
+        return build
     }
 }

@@ -1,4 +1,5 @@
 import ArgumentParser
+import Foundation
 
 struct DB: AsyncParsableCommand {
     static let configuration = CommandConfiguration(
@@ -27,5 +28,9 @@ struct DB: AsyncParsableCommand {
 
     @OptionGroup var options: BuildOptions
 
-    func run() async throws { try await runApp(["db", action.rawValue], minimumFramework: "2.4.0", build: options.build) }
+    func run() async throws {
+        // On a terminal, its lines are drawn, and the migrations of setup and reset as roost migrate draws them.
+        let drawn: AppLauncher.Drawing? = isatty(STDOUT_FILENO) != 0 ? .database : nil
+        try await runApp(["db", action.rawValue], minimumFramework: "2.4.0", build: options.build, drawn: drawn)
+    }
 }

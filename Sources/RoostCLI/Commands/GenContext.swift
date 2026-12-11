@@ -31,6 +31,7 @@ struct GenContext: AsyncParsableCommand {
         }
         let file = try file(name: name, in: context)
         try FileCreator.create(at: file.0, in: context.root, content: file.1)
+        RoostUI.noora.success(.alert("Generated \(.primary("\(pluralize(name))Context")) for \(name)."))
     }
 
     /// What the wizard shows before it asks to generate.

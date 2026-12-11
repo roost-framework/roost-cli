@@ -13,14 +13,22 @@ enum AppLauncher {
     /// How long a build runs before the user is told that the app is being built.
     static let buildNotice: Duration = .seconds(2)
 
+    /// What a launch draws on the terminal.
+    enum Drawing {
+        /// `App migrate`'s stream.
+        case migrations
+        /// `App db`'s lines, and the stream of the migrations `setup` and `reset` run.
+        case database
+    }
+
     /// Returns the exit status as a shell reports it (128 + N for signal N).
     ///
     /// - Parameters:
-    ///   - drawn: Ask the app for JSON Lines and draw its migrations.
+    ///   - drawn: Ask the app for JSON Lines and draw them.
     ///   - environment: Variables set for the app on top of roost's own.
     ///   - build: Build even when the executable is current.
     static func run(
-        _ context: ProjectContext, arguments: [String], drawn: Bool = false,
+        _ context: ProjectContext, arguments: [String], drawn: Drawing? = nil,
         environment: [String: String] = [:], build: Bool = false
     ) async throws -> Int32 {
         // Through a pipe, roost's own lines are buffered: write them before the app writes its own.
@@ -32,7 +40,8 @@ enum AppLauncher {
         case .executable(let path): executable = path
         }
         let process = process(executable, arguments: arguments, in: context, environment: environment)
-        return try await drawn ? launchDrawn(process) : launch(process)
+        guard let drawn else { return try await launch(process) }
+        return try await launchDrawn(process, drawn)
     }
 
     /// Builds the app when needed, as ``run(_:arguments:drawn:environment:build:)`` does, then
@@ -72,7 +81,6 @@ enum AppLauncher {
         return process
     }
 
-
     enum Build {
         case executable(String)
         /// The build failed, with this exit status, after its output was written to standard error.
@@ -111,7 +119,7 @@ enum AppLauncher {
     ///
     /// The app's standard error is held until it exits, then written unchanged:
     /// lines written under a spinner would be erased when the spinner redraws.
-    private static func launchDrawn(_ process: Process) async throws -> Int32 {
+    private static func launchDrawn(_ process: Process, _ drawing: Drawing) async throws -> Int32 {
         process.environment?[MigrationLine.formatVariable] = "json"
         let output = Pipe(), errors = Pipe()
         process.standardOutput = output
@@ -121,7 +129,11 @@ enum AppLauncher {
             // Only the child may hold the write ends, so reading ends when it exits.
             try? output.fileHandleForWriting.close()
             try? errors.fileHandleForWriting.close()
-            await MigrationStreamRenderer.render(chunks(of: output.fileHandleForReading))
+            let output = chunks(of: output.fileHandleForReading)
+            switch drawing {
+            case .migrations: await MigrationStreamRenderer.render(output)
+            case .database: await MigrationStreamRenderer.render(output, prelude: true, text: DatabaseOutput.write)
+            }
         }
         for await chunk in held { FileHandle.standardError.write(chunk) }
         return status
