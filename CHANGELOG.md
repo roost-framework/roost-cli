@@ -59,6 +59,12 @@ build`, `roost server` and `roost db` show their progress as steps.
   permitted field from the record. It listed each field by hand, so a field
   added to `permitted` and to the form but not to that list showed empty on the
   edit page, and saving the page set it to `nil` without an error.
+- A generator that can't save App.swift fails with the lines to add to it by
+  hand, after the files it wrote: `Couldn't save Sources/Shop/App.swift: …
+  Add these lines to it: AddSlugToPosts()    (before // roost:migrations)`.
+  It failed with the system's error alone, so nothing said that the new
+  migration or routes weren't registered, and through a pipe the error came
+  before the files' lines.
 
 ## 3.7.1 — 2026-12-11
 

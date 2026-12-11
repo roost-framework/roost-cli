@@ -17,13 +17,23 @@ enum ProjectEditor {
         }
     }
 
+    /// App.swift with a generator's additions, which ``FileCreator/update(_:in:)`` writes.
+    struct AppEdit {
+        /// The file's absolute path.
+        let path: String
+        let content: String
+        /// The lines added before each marker, such as `("migrations", ["AddSlugToPosts()"])`.
+        let additions: [(kind: String, lines: [String])]
+    }
+
     static func registeredApp(
         in context: ProjectContext, routes: [String], plugs: [String] = [], services: [String] = [], migrations: [String] = []
-    ) throws -> (String, String) {
+    ) throws -> AppEdit {
         let path = "Sources/\(context.appName)/App.swift"
         let full = (context.root as NSString).appendingPathComponent(path)
         var content = try String(contentsOfFile: full, encoding: .utf8)
-        for (kind, additions) in [("routes", routes), ("plugs", plugs), ("services", services), ("migrations", migrations)] where !additions.isEmpty {
+        let all = [("routes", routes), ("plugs", plugs), ("services", services), ("migrations", migrations)]
+        for (kind, additions) in all where !additions.isEmpty {
             let marker = "// roost:\(kind)"
             guard let range = content.range(of: marker) else { throw MissingMarker(marker: kind) }
             // Indent additions like the marker line.
@@ -31,7 +41,7 @@ enum ProjectEditor {
             let indent = "\n" + content[lineStart..<range.lowerBound]
             content = content.replacingOccurrences(of: marker, with: additions.joined(separator: indent) + indent + marker)
         }
-        return (full, content)
+        return AppEdit(path: full, content: content, additions: all.filter { !$0.1.isEmpty }.map { (kind: $0.0, lines: $0.1) })
     }
 
     /// A new migration's ID, `<epoch seconds>_<description>`, and its path in the app: a Swift

@@ -68,7 +68,7 @@ struct MigrationConversionTests {
         // The generators add to the registry it declares.
         let context = ProjectContext(root: root, appName: "Probe")
         let registered = try ProjectEditor.registeredApp(in: context, routes: [], migrations: ["AddSlugToPosts()"])
-        #expect(registered.1.contains("SQLMigrations(bundle: .module, directory: \"SQL\")\n            AddSlugToPosts()\n            // roost:migrations"))
+        #expect(registered.content.contains("SQLMigrations(bundle: .module, directory: \"SQL\")\n            AddSlugToPosts()\n            // roost:migrations"))
 
         // A second run refuses: there is a registry.
         #expect(throws: MigrationConversion.Refusal.self) { try MigrationConversion.plan(root: root, appName: "Probe", environment: [:]) }

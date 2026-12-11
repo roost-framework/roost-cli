@@ -31,12 +31,40 @@ enum FileCreator {
         hintAtRegistry([relativePath])
     }
 
+    /// App.swift that couldn't be saved after a generator wrote its files: they exist, but the app
+    /// doesn't list them, so the error names the lines to add by hand.
+    struct UnsavedApp: Error, CustomStringConvertible {
+        let path: String
+        let reason: String
+        let additions: [(kind: String, lines: [String])]
+
+        var description: String {
+            let lines = additions.flatMap { addition in
+                addition.lines.map { "  \($0)    (before // roost:\(addition.kind))" }
+            }
+            return """
+                Couldn't save \(path): \(reason)
+                The files above were written, but App.swift doesn't list them yet. Add these lines to it:
+                \(lines.joined(separator: "\n"))
+                """
+        }
+    }
+
     /// Writes the App.swift that ``ProjectEditor/registeredApp(in:routes:plugs:services:migrations:)``
     /// returned, and prints `  update  Sources/<App>/App.swift`.
-    static func update(_ app: (path: String, content: String), in root: String) throws {
-        try app.content.write(toFile: app.path, atomically: true, encoding: .utf8)
+    ///
+    /// - Throws: ``UnsavedApp`` when the file can't be written.
+    static func update(_ app: ProjectEditor.AppEdit, in root: String) throws {
         let prefix = root.hasSuffix("/") ? root : root + "/"
-        print(RoostUI.change("update", app.path.hasPrefix(prefix) ? String(app.path.dropFirst(prefix.count)) : app.path, .warning))
+        let relative = app.path.hasPrefix(prefix) ? String(app.path.dropFirst(prefix.count)) : app.path
+        do {
+            try app.content.write(toFile: app.path, atomically: true, encoding: .utf8)
+        } catch {
+            // The created files' lines come first, even when standard output is a buffered pipe.
+            fflush(stdout)
+            throw UnsavedApp(path: relative, reason: error.localizedDescription, additions: app.additions)
+        }
+        print(RoostUI.change("update", relative, .warning))
     }
 
     /// The line printed after a generator writes an SQL migration, in an app without a registry.

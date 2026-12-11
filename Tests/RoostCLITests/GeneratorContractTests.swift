@@ -173,7 +173,7 @@ struct GeneratorContractTests {
             }
         }
         if registry {
-            let (_, app) = try ProjectEditor.registeredApp(in: context, routes: [], migrations: ["CreatePosts()"])
+            let app = try ProjectEditor.registeredApp(in: context, routes: [], migrations: ["CreatePosts()"]).content
             #expect(app.contains("            CreatePosts()\n            // roost:migrations"))
         } else {
             #expect(throws: ProjectEditor.MissingMarker.self) {
@@ -191,7 +191,7 @@ struct GeneratorContractTests {
             ("Sources/Probe/App.swift", ProjectTemplates.appSwift(appName: "Probe", includeDB: true) + "\n// handwritten\n"),
         ], in: root.path)
         defer { try? FileManager.default.removeItem(at: root) }
-        let (_, contents) = try ProjectEditor.registeredApp(in: context, routes: ["todosRoutes()"], plugs: ["fetchCurrentUser(),"], services: ["TodosLive.route,"])
+        let contents = try ProjectEditor.registeredApp(in: context, routes: ["todosRoutes()"], plugs: ["fetchCurrentUser(),"], services: ["TodosLive.route,"]).content
         #expect(contents.contains("// handwritten"))
         #expect(contents.contains("todosRoutes()"))
         // Additions take the marker line's indentation.
@@ -393,6 +393,27 @@ struct GeneratorContractTests {
         #expect(GeneratorTemplates.componentTag("TodoForm") == "todo-form")
         #expect(GeneratorTemplates.componentTag("URLLinkForm") == "uRLLink-form")
         #expect(GeneratorTemplates.componentTag("Item2BoxForm") == "item2-box-form")
+    }
+
+    @Test("An App.swift that can't be saved fails the generator with the lines to add by hand")
+    func unsavedApp() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        let context = ProjectContext(root: root.path, appName: "Probe")
+        try FileCreator.create([
+            ("Package.swift", ProjectTemplates.packageSwift(appName: "Probe", includeDB: true, includeESW: true)),
+            ("Sources/Probe/App.swift", ProjectTemplates.appSwift(appName: "Probe", includeDB: true)),
+        ], in: root.path)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let app = try ProjectEditor.registeredApp(
+            in: context, routes: [#"resources("/posts", PostController.self)"#], migrations: ["CreatePosts()"])
+        #expect(app.additions.map(\.kind) == ["routes", "migrations"])
+        // A folder where App.swift was: the write fails as it does without permission.
+        let blocked = ProjectEditor.AppEdit(path: root.appendingPathComponent("Sources/Probe").path, content: app.content, additions: app.additions)
+        let error = try #require(throws: FileCreator.UnsavedApp.self) { try FileCreator.update(blocked, in: root.path) }
+        #expect(error.path == "Sources/Probe")
+        #expect(error.description.contains("App.swift doesn't list them yet. Add these lines to it:"))
+        #expect(error.description.contains(#"  resources("/posts", PostController.self)    (before // roost:routes)"#))
+        #expect(error.description.contains("  CreatePosts()    (before // roost:migrations)"))
     }
 
     @Test("Generated apps require the framework release, not the CLI release")
