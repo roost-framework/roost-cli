@@ -109,8 +109,8 @@ enum AppLauncher {
     /// Runs a command with its output and errors captured in a temporary file.
     ///
     /// A file, unlike a pipe, cannot fill up and stall the command while it is not read.
-    private static func captured(
-        _ command: [String], in directory: URL, whileRunning: @escaping @Sendable (Process) async -> Void
+    static func captured(
+        _ command: [String], in directory: URL, whileRunning: @escaping @Sendable (Process) async -> Void = { _ in }
     ) async throws -> (status: Int32, output: Data) {
         let log = FileManager.default.temporaryDirectory.appendingPathComponent("roost-build-\(UUID().uuidString).log")
         guard FileManager.default.createFile(atPath: log.path, contents: nil) else {

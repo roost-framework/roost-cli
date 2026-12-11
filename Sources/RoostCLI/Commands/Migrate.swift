@@ -16,10 +16,11 @@ struct Migrate: AsyncParsableCommand {
               roost migrate rollback --step 2   roll back the two newest
               roost migrate down --all          roll back every migration
               roost migrate plan                print their SQL, offline
+              roost migrate convert             move SQL migrations to Swift
 
             On a terminal, up, down, and status are drawn as they run; --format text or json prints the app's own output instead.
             """,
-        subcommands: [Up.self, Down.self, RollbackCommand.self, Status.self, Plan.self],
+        subcommands: [Up.self, Down.self, RollbackCommand.self, Status.self, Plan.self, Convert.self],
         defaultSubcommand: Up.self
     )
 

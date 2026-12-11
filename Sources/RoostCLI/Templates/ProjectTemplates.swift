@@ -101,22 +101,30 @@ enum ProjectTemplates {
 
     // MARK: - App.swift
 
+    /// App.swift's migration registry, which lists the Swift migrations in `Sources/<App>/Migrations/`
+    /// and to which the generators add theirs at the `// roost:migrations` marker. `sqlDirectory`
+    /// adds the SQL files bundled from `Migrations/<sqlDirectory>`, as `roost migrate convert` does.
+    ///
+    /// Each line starts with `indent`, and nests by `unit`.
+    static func migrationRegistry(indent: String, unit: String = "    ", sqlDirectory: String? = nil) -> String {
+        let sql = sqlDirectory.map { ["SQLMigrations(bundle: .module, directory: \"\($0)\")"] } ?? []
+        let lines = ["var migrations: MigrationRegistry? {", "\(unit)MigrationRegistry {"]
+            + (sql + ["// roost:migrations"]).map { unit + unit + $0 }
+            + ["\(unit)}", "}"]
+        return lines.map { indent + $0 }.joined(separator: "\n")
+    }
+
     static func appSwift(appName: String, includeDB: Bool, includeESW: Bool = true) -> String {
         let dbName = appName
             .replacing(#/([a-z])([A-Z])/#) { "\($0.output.1)_\($0.output.2)" }
             .lowercased()
 
-        // The registry lists the Swift migrations in Migrations/, which the generators add to.
         let dbLine = includeDB
             ? """
 
                 let database: Database? = Database.postgres(database: "\(dbName)")
 
-                var migrations: MigrationRegistry? {
-                    MigrationRegistry {
-                        // roost:migrations
-                    }
-                }
+            \(migrationRegistry(indent: "    "))
 
             """
             : ""
