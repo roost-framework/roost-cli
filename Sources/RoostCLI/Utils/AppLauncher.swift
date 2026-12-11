@@ -2,37 +2,78 @@ import Dispatch
 import Foundation
 @preconcurrency import Noora
 
-/// Builds the app quietly, then runs its executable directly, as `spectro migrate` does.
+/// Builds the app quietly when its sources changed, then runs its executable directly,
+/// as `spectro migrate` does, for `roost migrate`, `roost db`, and `roost routes`.
 ///
 /// `swift run --quiet` is not used: SwiftPM 6.4 then hides the compiler's errors, and it
 /// still prints dependency resolution. Building with captured output shows nothing on
-/// success and everything SwiftPM printed when the build fails.
-enum MigrationLauncher {
+/// success and everything SwiftPM printed when the build fails. ``BuildStamp`` decides
+/// whether the executable roost built last is still current.
+enum AppLauncher {
     /// How long a build runs before the user is told that the app is being built.
     static let buildNotice: Duration = .seconds(2)
 
     /// Returns the exit status as a shell reports it (128 + N for signal N).
-    static func run(_ context: ProjectContext, arguments: [String], drawn: Bool) async throws -> Int32 {
-        let root = URL(fileURLWithPath: context.root)
+    ///
+    /// - Parameters:
+    ///   - drawn: Ask the app for JSON Lines and draw its migrations.
+    ///   - environment: Variables set for the app on top of roost's own.
+    ///   - build: Build even when the executable is current.
+    static func run(
+        _ context: ProjectContext, arguments: [String], drawn: Bool = false,
+        environment: [String: String] = [:], build: Bool = false
+    ) async throws -> Int32 {
         // Through a pipe, roost's own lines are buffered: write them before the app writes its own.
         // `nil` flushes every stream: Glibc's `stdout` is a mutable global, which Swift 6 rejects.
         fflush(nil)
-        let build = try await captured(["swift", "build", "--product", context.appName], in: root) { process in
-            await showProgress(of: process, product: context.appName)
-        }
-        guard build.status == 0 else {
-            FileHandle.standardError.write(build.output)
-            return build.status
+        let executable: String
+        switch try await built(context, force: build) {
+        case .failed(let status): return status
+        case .executable(let path): executable = path
         }
         let process = Process()
-        process.executableURL = URL(fileURLWithPath: try ProcessManager.binaryPath(product: context.appName, root: context.root))
+        process.executableURL = URL(fileURLWithPath: executable)
         process.arguments = arguments
-        process.currentDirectoryURL = root
-        process.environment = ProcessInfo.processInfo.environment
+        process.currentDirectoryURL = URL(fileURLWithPath: context.root)
+        process.environment = ProcessInfo.processInfo.environment.merging(environment) { $1 }
         process.standardInput = FileHandle.standardInput
         process.standardOutput = FileHandle.standardOutput
         process.standardError = FileHandle.standardError
         return try await drawn ? launchDrawn(process) : launch(process)
+    }
+
+    enum Build {
+        case executable(String)
+        /// The build failed, with this exit status, after its output was written to standard error.
+        case failed(Int32)
+    }
+
+    /// Builds the app unless the executable roost built last is current, and returns its path.
+    static func built(_ context: ProjectContext, force: Bool = false) async throws -> Build {
+        if !force, BuildStamp.isCurrent(root: context.root, product: context.appName) {
+            return .executable(BuildStamp.executablePath(root: context.root, product: context.appName))
+        }
+        let started = Date()
+        let build = try await captured(["swift", "build", "--product", context.appName], in: URL(fileURLWithPath: context.root)) { process in
+            await showProgress(of: process, product: context.appName)
+        }
+        guard build.status == 0 else {
+            reportFailure(String(decoding: build.output, as: UTF8.self), context: context)
+            return .failed(build.status)
+        }
+        BuildStamp.record(root: context.root, product: context.appName, started: started)
+        return .executable(try ProcessManager.binaryPath(product: context.appName, root: context.root))
+    }
+
+    /// Writes a failed build's errors to standard error as `roost build` shows them, or the
+    /// end of what SwiftPM printed when it names none.
+    private static func reportFailure(_ output: String, context: ProjectContext) {
+        let diagnostics = BuildOutput.diagnostics(in: output)
+        let lines = diagnostics.contains { $0.severity == .error }
+            ? BuildOutput.report(diagnostics, root: SwiftBuild.base(of: diagnostics, root: context.root), paint: RoostUI.paint)
+            : BuildOutput.tail(of: output)
+        let hint = RoostUI.paint(.muted, "Run 'swift build --product \(context.appName)' for everything SwiftPM printed.")
+        FileHandle.standardError.write(Data((lines + [hint]).map { $0 + "\n" }.joined().utf8))
     }
 
     /// Asks the app for JSON Lines and draws them; other output passes through.

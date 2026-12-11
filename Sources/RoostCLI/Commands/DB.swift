@@ -25,5 +25,7 @@ struct DB: AsyncParsableCommand {
     @Argument(help: "create, drop, seed, setup, or reset")
     var action: Action
 
-    func run() async throws { try runApp(["db", action.rawValue], minimumFramework: "2.4.0") }
+    @OptionGroup var options: BuildOptions
+
+    func run() async throws { try await runApp(["db", action.rawValue], minimumFramework: "2.4.0", build: options.build) }
 }

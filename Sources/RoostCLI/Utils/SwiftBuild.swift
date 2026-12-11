@@ -50,14 +50,7 @@ enum SwiftBuild {
 
         let text = String(decoding: output, as: UTF8.self)
         let diagnostics = BuildOutput.diagnostics(in: text)
-        // The compiler names files by their real path, which a symbolic link in `root` hides.
-        let real = realpath(root, nil).map { path in
-            defer { free(path) }
-            return String(cString: path)
-        }
-        let base = [real, root].compactMap { $0 }.first { base in
-            diagnostics.contains { $0.path.hasPrefix(base + "/") }
-        } ?? root
+        let base = base(of: diagnostics, root: root)
         for line in BuildOutput.report(diagnostics, root: base, paint: RoostUI.paint) { print(line) }
         if !succeeded, !diagnostics.contains(where: { $0.severity == .error }) {
             for line in BuildOutput.tail(of: text) { print(line) }
@@ -66,6 +59,18 @@ enum SwiftBuild {
         // Through a pipe these lines are buffered: write them before the caller reports on standard error.
         fflush(nil)
         return Outcome(succeeded: succeeded, count: BuildOutput.count(diagnostics, root: base))
+    }
+
+    /// The path the compiler names `root` by in `diagnostics`: its real path, which a
+    /// symbolic link in `root` hides, or `root` itself.
+    static func base(of diagnostics: [BuildDiagnostic], root: String) -> String {
+        let real = realpath(root, nil).map { path in
+            defer { free(path) }
+            return String(cString: path)
+        }
+        return [real, root].compactMap { $0 }.first { base in
+            diagnostics.contains { $0.path.hasPrefix(base + "/") }
+        } ?? root
     }
 
     /// Replaces the terminal's current line with `text`, and leaves the cursor on it.

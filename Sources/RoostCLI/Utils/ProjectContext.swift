@@ -27,11 +27,12 @@ func resolveProject() throws -> ProjectContext {
     return ProjectContext(root: root, appName: appName)
 }
 
-/// Runs the app's own executable, `swift run <App> <arguments>`, after starting its dev database.
+/// Runs the app's own executable with `arguments`, after starting its dev database.
+/// It is built first only when its sources changed since roost last built it, or with `build`.
 ///
 /// - Parameter minimumFramework: The swift-roost release that added the command. Older
 ///   apps ignore unknown arguments and start the server, so they are stopped here instead.
-func runApp(_ arguments: [String], database: Bool = true, minimumFramework: String? = nil) throws {
+func runApp(_ arguments: [String], database: Bool = true, minimumFramework: String? = nil, build: Bool = false) async throws {
     let context = try resolveProject()
     if let minimumFramework, let resolved = ProjectDiscovery.resolvedFrameworkVersion(root: context.root),
        isVersion(resolved, olderThan: minimumFramework) {
@@ -42,15 +43,14 @@ func runApp(_ arguments: [String], database: Bool = true, minimumFramework: Stri
         throw ExitCode.failure
     }
     if database { try DevDatabase.start(root: context.root, appName: context.appName) }
-    let process = Process()
-    process.executableURL = URL(fileURLWithPath: "/usr/bin/env")
-    process.currentDirectoryURL = URL(fileURLWithPath: context.root)
-    process.arguments = ["swift", "run", context.appName] + arguments
-    process.standardOutput = FileHandle.standardOutput
-    process.standardError = FileHandle.standardError
-    try process.run()
-    process.waitUntilExit()
-    if process.terminationStatus != 0 { throw ExitCode.failure }
+    let status = try await AppLauncher.run(context, arguments: arguments, build: build)
+    if status != 0 { throw ExitCode(status) }
+}
+
+/// `--build`, for the commands that run the app's executable.
+struct BuildOptions: ParsableArguments {
+    @Flag(name: .long, help: "Build the app even when nothing changed since roost last built it.")
+    var build = false
 }
 
 /// Compares the numeric parts of two release versions, such as `2.3.0` and `2.4.0`.
