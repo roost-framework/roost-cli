@@ -2,6 +2,67 @@
 
 ## Unreleased
 
+`roost migrate` takes its commands and options from roost, with help of its
+own, and builds the app only when it changed. `roost migrate convert` moves an
+app's SQL migrations to a registry. A mistyped command gets a suggestion, and
+`roost completion` prints the shell completion script.
+
+- A mistyped command is answered with the closest one, and exits 64:
+  `roost migrations` prints `Unknown command 'migrations'. Did you mean
+  'migrate'?`, with or without `--help`. `roost gen resorce` suggests
+  `resource`, and `roost migrate rolback` suggests `rollback`. `roost
+  migrations --help` printed roost's help as if nothing were wrong.
+- `roost migrate` has its own commands: `up`, the default, `down`,
+  `rollback`, the same as `down` as in Ecto, `status`, `plan` and `convert`.
+  roost checks their options before building anything, and names the closest
+  one to an unknown option, as `--step` for `--stpe`. `roost migrate --help`,
+  `roost migrate help down` and `roost migrate down --help` describe roost's
+  commands without building the app or starting its database. They passed
+  everything to the app, which built first, then printed Spectro's help for a
+  command named `migrations`, where `down` without `--step` rolls back every
+  migration. `roost migrate rollback --step=1` failed with `Unknown option
+  '--step'`.
+- `down` and `rollback` roll back the newest migration, `--step N` the newest
+  N and `--all` every one, as before.
+- `--format text` or `--format json` prints the app's own output instead of
+  drawing it, through `SPECTRO_MIGRATION_FORMAT`, which an app without a
+  registry reads too. `--username`, `--password` and `--database` pass to the
+  app; without a registry, which doesn't take them, roost names the variable
+  to set instead. `plan` needs a registry, and starts no database.
+- `roost migrate`, `roost db` and `roost routes` build the app only when
+  Package.swift, Package.resolved, or a file or folder under `Sources/` is
+  newer than roost's last build of it, recorded in `.build/roost/<App>.stamp`.
+  A second `roost migrate status` takes a fraction of a second, where each
+  run built the app for 5 to 12 seconds. With `ROOST_ECOSYSTEM_PATH`,
+  `ROOST_FRAMEWORK_PATH` or `ROOST_ESW_PATH` set, a dependency given by a
+  `path:`, or a `Packages/` folder from `swift package edit`, they build every
+  time. A `swift build` run by hand makes the next one build again. `--build`
+  builds anyway.
+- `roost db` and `roost routes` build quietly, with a progress step after two
+  seconds, as `roost migrate` does; they ran `swift run`. A failed build
+  shows its errors as `roost build` does, where `roost migrate` printed all
+  of SwiftPM's output.
+- `roost migrate convert` moves an app without a registry, such as one created
+  by roost 3.4.0 or earlier, to one, as the 3.5.0 upgrade note describes: it
+  moves the SQL files, unchanged, from `Sources/Migrations/` to
+  `Sources/<App>/Migrations/SQL/`, removes `Sources/Migrations/`, adds
+  `resources: [.copy("Migrations/SQL")]` to the app's target in Package.swift
+  and declares `var migrations: MigrationRegistry?` in App.swift, with
+  `SQLMigrations(bundle: .module, directory: "SQL")` and the
+  `// roost:migrations` marker. It prints each change, then builds the app
+  and checks that `App migrate plan` lists the same IDs; if the app doesn't
+  build or the IDs differ, it puts every file back. It refuses an app with a
+  registry, a file in `Sources/Migrations/` that isn't an SQL migration, a
+  non-empty `Sources/<App>/Migrations/SQL/`, or an App.swift or Package.swift
+  it can't edit safely, and says what to add by hand. `--dry-run` prints the
+  changes only.
+- A generator that writes an SQL migration, in an app without a registry,
+  adds `This app keeps SQL migrations. Run 'roost migrate convert' to write
+  them in Swift.`
+- `roost completion zsh`, `bash` or `fish` prints the completion script, and
+  its help says where to put it. Without a shell, it uses `$SHELL`'s.
+  `roost --generate-completion-script` still works.
+- roost needs swift-argument-parser 1.4.0 or later.
 - `roost gen auth` confirms emails and writes a settings page, like
   `mix phx.gen.auth`. Registration emails a confirmation link whose page
   confirms the account with a button, so a mail scanner confirms nothing;
@@ -105,7 +166,6 @@ registry. To move an app to one (swift-roost 2.3.0 or later):
    of every migration. A release binary reads the bundled SQL from its
    resource bundle, `<Package>_<App>.resources`, which must sit beside it.
 
-||||||| parent of ee98f8f (feat: keep generated apps' sessions in an encrypted cookie)
 ## 3.4.0 — 2026-12-10
 
 `roost gen` offers the generators and asks for what each needs, with the

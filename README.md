@@ -43,11 +43,22 @@ roost server --port 8080
 db setup` prepares the test database. `roost routes` lists every route, like
 `mix phx.routes`. Both run the app's own executable, so they use exactly the
 server's configuration; they need swift-roost 2.4.0 or later in the app.
-`roost migrate` passes its options to the app too: with swift-roost 2.4.0 or
-later, `roost migrate down --step 2` rolls back the two newest migrations, and
-`--all` rolls back every one. On a terminal, with an app on swift-roost
-3.0.0 or later, `roost migrate` draws each migration as it runs and `status`
-as a table; through a pipe it prints the app's own text.
+`roost migrate` runs the app's migrations the same way: `roost migrate` applies
+the pending ones, `status` lists them, `down` (or `rollback`, as in Ecto) rolls
+back the newest, `down --step 2` the two newest and `down --all` every one, and
+`plan` prints their SQL without a database. roost checks the options before
+building anything, and `roost migrate --help` or `roost migrate down --help`
+describe them. On a terminal, with an app on swift-roost 3.0.0 or later,
+`roost migrate` draws each migration as it runs and `status` as a table;
+through a pipe, or with `--format text` or `--format json`, it prints the app's
+own output.
+
+`roost migrate`, `roost db` and `roost routes` build the app only when
+Package.swift, Package.resolved or a file under `Sources/` changed since roost
+last built it, so a second `roost migrate status` starts at once. With
+`ROOST_ECOSYSTEM_PATH`, `ROOST_FRAMEWORK_PATH` or `ROOST_ESW_PATH` set, or a
+dependency given by `path:`, they build every time, since those sources change
+outside the app. `--build` builds anyway.
 
 A new app writes its migrations in Swift, with Spectro's migration DSL. They
 live in `Sources/<App>/Migrations/`, and App.swift lists them in
@@ -59,8 +70,14 @@ generators that create a table write its migration the same way, with
 `CreateTable` and `CreateIndex`. `App migrate plan` prints the SQL of every
 migration without connecting to a database. An app without a registry, such as
 one created by roost 3.4.0 or earlier, keeps its SQL migrations in
-`Sources/Migrations/`, and the generators keep writing SQL there. The upgrade
-note in CHANGELOG.md says how to move such an app to a registry.
+`Sources/Migrations/`, and the generators keep writing SQL there.
+`roost migrate convert` moves such an app to a registry: it moves the SQL
+files, unchanged, to `Sources/<App>/Migrations/SQL/`, bundles them in
+Package.swift, lists them in App.swift with
+`SQLMigrations(bundle: .module, directory: "SQL")`, then builds the app and
+checks that the registry lists the same migrations, putting everything back if
+not. The IDs stay the same, so a database that applied them doesn't run them
+again. `--dry-run` prints the changes without making them.
 
 `roost server`, `roost migrate`, and `roost db` run the app's Postgres 18
 in its own container, `roost-<app>-db`, with Apple's `container` when it is
@@ -138,6 +155,21 @@ is, as in `roost gen live  Model › [Fields] › Options › Preview`:
 Spectro, Nexus, and ESW arrive through SwiftPM as the app's own dependencies;
 there is nothing else to install. ESW compiles templates through its build
 plugin during `swift build`.
+
+A mistyped command gets the closest one: `roost migrations` answers
+`Unknown command 'migrations'. Did you mean 'migrate'?`.
+
+`roost completion` prints the script that completes roost's commands, the
+generators and their options when you press Tab:
+
+```sh
+# zsh, in ~/.zshrc after compinit
+source <(roost completion zsh)
+# bash, in ~/.bashrc
+source <(roost completion bash)
+# fish
+roost completion fish > ~/.config/fish/completions/roost.fish
+```
 
 Run `roost <command> --help` for options. The
 [framework documentation](https://github.com/roost-framework/swift-roost#readme)
