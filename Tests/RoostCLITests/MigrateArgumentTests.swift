@@ -61,4 +61,20 @@ struct MigrateArgumentTests {
         #expect(!help.contains("migrations <subcommand>"))
         #expect(RoostCLI.helpMessage(for: Migrate.Down.self).contains("USAGE: roost migrate down [--step <step>] [--all]"))
     }
+
+    @Test("The completion script offers the migrate commands, rollback included", arguments: CompletionShell.allCases)
+    func completion(shell: CompletionShell) {
+        let script = RoostCLI.completionScript(for: shell)
+        for command in ["up", "down", "rollback", "status", "plan", "convert", "completion"] {
+            #expect(script.contains(command), "\(shell.rawValue) lacks \(command)")
+        }
+    }
+
+    @Test("roost completion picks the shell of $SHELL")
+    func loginShell() {
+        #expect(Completion.loginShell(["SHELL": "/bin/zsh"]) == .zsh)
+        #expect(Completion.loginShell(["SHELL": "/opt/homebrew/bin/fish"]) == .fish)
+        #expect(Completion.loginShell(["SHELL": "/bin/tcsh"]) == nil)
+        #expect(Completion.loginShell([:]) == nil)
+    }
 }

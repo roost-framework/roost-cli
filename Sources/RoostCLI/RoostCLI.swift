@@ -19,6 +19,7 @@ struct RoostCLI: AsyncParsableCommand {
             Routes.self,
             Server.self,
             Build.self,
+            Completion.self,
         ]
     )
 

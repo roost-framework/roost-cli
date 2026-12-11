@@ -63,7 +63,7 @@ struct SuggestionTests {
     @Test("Known commands, options, and arguments pass unchanged", arguments: [
         [], ["--version"], ["--help"], ["--generate-completion-script", "zsh"], ["migrate"], ["migrate", "--help"],
         ["migrate", "rollback", "--step=1"], ["db", "setup"], ["gen", "resource", "Post", "title:string"],
-        ["new", "migrations"], ["help", "migrate", "down"],
+        ["new", "migrations"], ["help", "migrate", "down"], ["completion", "zsh"],
     ])
     func knownCommands(arguments: [String]) throws {
         #expect(try CommandSuggestions.check(arguments, root: RoostCLI.self) == arguments)
