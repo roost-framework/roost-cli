@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+- `roost gen auth` confirms emails and writes a settings page, like
+  `mix phx.gen.auth`. Registration emails a confirmation link whose page
+  confirms the account with a button, so a mail scanner confirms nothing;
+  `/auth/confirm/new` sends another. `/auth/settings` changes the email,
+  through a link sent to the new address, or the password, which ends every
+  other session; both ask for the current password. `User` gains
+  `confirmedAt`. The generated tests cover confirmation and settings, and
+  share their helpers in `AuthTestSupport.swift`. An app that already ran
+  `gen auth` keeps its files.
 - The live page of `roost gen live` updates when its list changes elsewhere:
   its context broadcasts each create, update and delete to a topic of the
   list, the user's own for a `--scope` resource, and the page listens to it

@@ -86,11 +86,14 @@ app's log by level, and each request line by its status.
 controllers: `TodoController` for HTML and `TodoAPIController` for JSON. It
 registers them in `App.swift` as `resources("/todos", TodoController.self)`.
 Actions decode input with `conn.permit(TodosContext.permitted)`, so only the
-fields the context declares in `permitted` can be set. `roost gen auth` writes `RegistrationController`, `SessionController` and
-`ResetPasswordController`, routed from `Routes/AuthRoutes.swift`. The password
-reset mails a link through `conn.mailer`, from the sender written in
-`Notifiers/UserNotifier.swift`; in production, set `ROOST_URL` so the link
-names the app's public address.
+fields the context declares in `permitted` can be set. `roost gen auth` writes `RegistrationController`, `SessionController`,
+`ConfirmationController`, `ResetPasswordController` and `SettingsController`,
+routed from `Routes/AuthRoutes.swift`. Registration mails a confirmation link,
+the password reset a reset link, and a new email from `/auth/settings` a link
+to the new address, all through `conn.mailer`, from the sender written in
+`Notifiers/UserNotifier.swift`; in production, set `ROOST_URL` so the links
+name the app's public address. The generated tests walk each emailed flow
+against the test database.
 
 `roost gen live Task title:string --scope user_id` writes the same HTML resource,
 but its index is a live page, like `mix phx.gen.live`: the list, a create form

@@ -325,7 +325,7 @@ struct GeneratorContractTests {
         #expect(context.contains("sentTo: user.email"))
         #expect(context.contains("match.sentTo == user.email"))
         #expect(context.contains(#"DELETE FROM "user_tokens" WHERE "user_id" = $1"#))
-        #expect(context.components(separatedBy: "Self.checkPassword(password, into: &errors)").count == 3)
+        #expect(context.components(separatedBy: "Self.checkPassword(password, into: &errors)").count == 4)
         let notifier = AuthTemplates.userNotifier(appName: "Probe")
         #expect(notifier.contains(#"static let sender = "Probe <no-reply@example.com>""#))
         #expect(notifier.contains(#"\(url)"#))
@@ -334,6 +334,37 @@ struct GeneratorContractTests {
         let tests = AuthTemplates.resetPasswordTests(appName: "Probe")
         #expect(tests.contains("app.mailbox.sentEmails"))
         #expect(tests.contains("TestApp(Probe.self, repository: repo)"))
+        #expect(AuthTemplates.authTestSupport(appName: "Probe").contains("Probe().database"))
+    }
+
+    @Test("Generated auth confirms an email, and changes it or the password from a settings page")
+    func confirmationAndSettings() {
+        let routes = AuthTemplates.authRoutes()
+        for route in [#"GET("/confirm", ConfirmationController.self, .edit)"#, #"POST("/confirm", ConfirmationController.self, .update)"#,
+                      #"POST("/confirm/new", ConfirmationController.self, .create)"#, #"GET("/settings", SettingsController.self, .edit)"#,
+                      #"PUT("/settings/email", SettingsController.self, .updateEmail)"#,
+                      #"PUT("/settings/password", SettingsController.self, .updatePassword)"#,
+                      #"GET("/settings/confirm-email", SettingsController.self, .confirmEmail)"#] {
+            #expect(routes.contains(route), "\(route)")
+        }
+        #expect(AuthTemplates.userModel().contains("@Column var confirmedAt: Date?"))
+        #expect(AuthTemplates.createUsersSwiftMigration(id: "1_create_users").contains(#"table.column("confirmed_at", .timestamptz)"#))
+        #expect(AuthTemplates.registrationController().contains("await ConfirmationController.deliverInstructions(to: user, conn: conn)"))
+        let confirmation = AuthTemplates.confirmationController()
+        // The same answer for every address, and a page whose button confirms, so following the link confirms nothing.
+        #expect(confirmation.contains(#"conn.putFlash(.info, "If that email needs confirming, a link is on its way")"#))
+        #expect(AuthTemplates.confirmTemplate().contains(#"<.form action="/auth/confirm" method="post">"#))
+        #expect(confirmation.contains(#"logger.error("Confirmation email not sent", metadata: ["error": "\(error)"])"#))
+        let settings = AuthTemplates.settingsController()
+        #expect(settings.contains("static let plugs: [ActionPlug<Action>] = [.plug(requireAuth())]"))
+        #expect(settings.contains("conn.loginUser(user, token: token)"))
+        let context = AuthTemplates.authHelper()
+        // A change link is tied to the address it starts from, and a new password ends every session.
+        #expect(context.contains(#"context: "change:\(user.email)", sentTo: email"#))
+        #expect(context.contains("static let confirmLifetime: TimeInterval = 7 * 24 * 60 * 60"))
+        #expect(context.components(separatedBy: #"DELETE FROM "user_tokens" WHERE "user_id" = $1"#).count == 5)
+        #expect(AuthTemplates.settingsTests(appName: "Probe").contains("TestApp(Probe.self, repository: repo)"))
+        #expect(AuthTemplates.confirmationTests(appName: "Probe").contains("app.mailbox.sentEmails"))
     }
 
     @Test("Generated apps require the framework release, not the CLI release")

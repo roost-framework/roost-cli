@@ -5,7 +5,7 @@ import Foundation
 struct GenAuth: AsyncParsableCommand {
     static let configuration = CommandConfiguration(
         commandName: "auth",
-        abstract: "Generate a complete authentication system (User, UserToken, registration, session and password reset controllers, requireAuth)"
+        abstract: "Generate a complete authentication system (User, UserToken, registration, login, email confirmation, password reset and settings)"
     )
 
     func run() async throws {
@@ -26,6 +26,8 @@ struct GenAuth: AsyncParsableCommand {
             ("\(source)/Routes/AuthRoutes.swift", AuthTemplates.authRoutes()),
             ("\(source)/Controllers/RegistrationController.swift", AuthTemplates.registrationController()),
             ("\(source)/Controllers/SessionController.swift", AuthTemplates.sessionController()),
+            ("\(source)/Controllers/ConfirmationController.swift", AuthTemplates.confirmationController()),
+            ("\(source)/Controllers/SettingsController.swift", AuthTemplates.settingsController()),
             ("\(source)/Plugs/FetchCurrentUser.swift", AuthTemplates.requireAuthPlug()),
             ("\(source)/Contexts/AccountsContext.swift", AuthTemplates.authHelper()),
             (users.path, registry ? AuthTemplates.createUsersSwiftMigration(id: users.id) : AuthTemplates.createUserTableMigration()),
@@ -40,14 +42,23 @@ struct GenAuth: AsyncParsableCommand {
             ("\(source)/Views/auth/reset_password.esw", AuthTemplates.resetPasswordTemplate()),
             ("\(source)/Views/auth/ResetRequestView.swift", AuthTemplates.view(name: "ResetRequestView", template: "reset_request.esw")),
             ("\(source)/Views/auth/ResetPasswordView.swift", AuthTemplates.resetPasswordView()),
+            ("\(source)/Views/auth/confirm.esw", AuthTemplates.confirmTemplate()),
+            ("\(source)/Views/auth/confirm_request.esw", AuthTemplates.confirmRequestTemplate()),
+            ("\(source)/Views/auth/ConfirmView.swift", AuthTemplates.confirmView()),
+            ("\(source)/Views/auth/ConfirmRequestView.swift", AuthTemplates.view(name: "ConfirmRequestView", template: "confirm_request.esw")),
+            ("\(source)/Views/auth/settings.esw", AuthTemplates.settingsTemplate()),
+            ("\(source)/Views/auth/SettingsView.swift", AuthTemplates.settingsView()),
+            ("Tests/\(context.appName)Tests/AuthTestSupport.swift", AuthTemplates.authTestSupport(appName: context.appName)),
             ("Tests/\(context.appName)Tests/ResetPasswordTests.swift", AuthTemplates.resetPasswordTests(appName: context.appName)),
+            ("Tests/\(context.appName)Tests/ConfirmationTests.swift", AuthTemplates.confirmationTests(appName: context.appName)),
+            ("Tests/\(context.appName)Tests/SettingsTests.swift", AuthTemplates.settingsTests(appName: context.appName)),
         ], in: context.root)
         try app.1.write(toFile: app.0, atomically: true, encoding: .utf8)
         RoostUI.noora.success(.alert("""
             Authentication generated and registered. Run 'roost migrate', or 'roost db setup' if the \
-            database doesn't exist yet, then visit /auth/register. \
-            Set the sender of password reset emails in Notifiers/UserNotifier.swift. \
-            ResetPasswordTests uses the test database: run 'ROOST_ENV=test roost db setup' before 'swift test'.
+            database doesn't exist yet, then visit /auth/register, and link /auth/settings from your layout. \
+            Set the sender of confirmation and password reset emails in Notifiers/UserNotifier.swift. \
+            The auth tests use the test database: run 'ROOST_ENV=test roost db setup' before 'swift test'.
             """))
     }
 }
