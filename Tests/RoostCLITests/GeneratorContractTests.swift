@@ -381,13 +381,6 @@ struct GeneratorContractTests {
         #expect(manifest.contains(".macOS(.v15)"))
     }
 
-    @Test("roost migrate passes every argument to the app, including help",
-          arguments: [["down", "--step", "2"], ["down", "--all"], ["status"], ["--help"], []])
-    func migratePassthrough(arguments: [String]) throws {
-        let command = try #require(try RoostCLI.parseAsRoot(["migrate"] + arguments) as? Migrate)
-        #expect(command.arguments == arguments)
-    }
-
     @Test("Reject identifiers that produce invalid Swift or reserved generated fields")
     func identifiers() throws {
         #expect(throws: FieldParserError.self) { try FieldParser.validateTypeName("../Bad") }

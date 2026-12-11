@@ -13,7 +13,7 @@ let package = Package(
     dependencies: [
         .package(
             url: "https://github.com/apple/swift-argument-parser",
-            from: "1.2.0"
+            from: "1.4.0"
         ),
         .package(
             url: "https://github.com/tuist/Noora",
