@@ -61,7 +61,7 @@ enum FileCreator {
             try app.content.write(toFile: app.path, atomically: true, encoding: .utf8)
         } catch {
             // The created files' lines come first, even when standard output is a buffered pipe.
-            fflush(stdout)
+            fflush(nil)
             throw UnsavedApp(path: relative, reason: error.localizedDescription, additions: app.additions)
         }
         print(RoostUI.change("update", relative, .warning))
