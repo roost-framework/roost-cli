@@ -3,9 +3,9 @@ import Foundation
 
 @main
 struct RoostCLI: AsyncParsableCommand {
-    static let version = "3.7.0"
+    static let version = "3.7.1"
     /// Minimum swift-roost release that generated apps depend on.
-    static let frameworkVersion = "3.3.0"
+    static let frameworkVersion = "3.4.0"
 
     static let configuration = CommandConfiguration(
         commandName: "roost",

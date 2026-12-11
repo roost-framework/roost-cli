@@ -1,5 +1,13 @@
 # Changelog
 
+## 3.7.1 — 2026-12-11
+
+Generated apps move to swift-roost 3.4.0, which accepts file uploads, builds a
+resource's paths with `path(_:)`, sends email attachments, and gives jobs a
+priority and a delay.
+
+- Generated apps depend on swift-roost 3.4.0 or later.
+
 ## 3.7.0 — 2026-12-11
 
 `roost migrate` takes its commands and options from roost, with help of its
