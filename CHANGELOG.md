@@ -1,5 +1,54 @@
 # Changelog
 
+## Unreleased
+
+Every command now looks like `roost migrate`: `roost routes` draws a table,
+generators print their changes Rails-style with the next steps, and `roost
+build`, `roost server` and `roost db` show their progress as steps.
+
+- `roost routes` draws the routes in a table on a terminal, with each method
+  in its colour (GET green, POST blue, PUT and PATCH amber, DELETE red), the
+  `:parameters` of each path set apart, and a summary: `32 routes: 15 GET, 7
+  POST, 5 PUT, 2 PATCH, 3 DELETE`. With an app on a swift-roost release that
+  prints `App routes --format json` (after 3.4.0), a Handler column names the
+  controller action, `MonitorController#show`, the live page, `MonitorsLive
+  live`, or `closure`. The three endpoints a live page adds under `_live/` are
+  left out, and the summary says how many; `--all` lists them. An app on an
+  earlier release, which prints text only, gets the table without handlers,
+  its live pages found by their `_live/` paths. `roost routes monitors` keeps
+  the routes whose path or handler contains `monitors`, ignoring case, and
+  `--method POST`, which can be repeated, the routes with that method.
+  Through a pipe, or with `--format text`, roost prints the app's own lines
+  unchanged, as before, filtered when a filter is given; `--format json`
+  prints the app's JSON Lines, or says that its swift-roost prints text only.
+- Generators print each file as `  create  <path>`, with the verb in green and
+  aligned as Rails and Phoenix print it, and `  update  Sources/<App>/App.swift`
+  when they add routes, plugs or migrations to it, which they did without a
+  word. Each file was a `✔ Success` alert of its own. They end with one alert
+  that lists what to run next: `roost migrate` to create the table (or `roost
+  db setup`), `roost routes posts`, `roost server` and the page to open, and
+  `swift test`. `gen schema` and `gen context` printed nothing at the end;
+  `gen dockerfile` prints `  skip    Dockerfile, which exists` where it
+  printed a warning alert.
+- `roost new` prints its files the same way, downloads Pico CSS or the
+  Tailwind CLI under a progress step, and ends with `cd <App>`, `roost db
+  setup` for an app with a database, and `roost server`.
+- `roost build` builds under the progress step `roost migrate` shows, `✔ Built
+  Shop [10.4s]`, with SwiftPM's step count beside the spinner, then lists the
+  errors and warnings as before. A failed build ends with an error alert that
+  says what to do next. Tailwind compiles under a step of its own, and only
+  its errors are shown.
+- `roost server` builds the app under that step too, then prints `[roost]
+  Serving Shop at http://127.0.0.1:8080. Watching Sources/ for changes; Ctrl+C
+  stops.` A rebuild prints which file changed and `[roost] Rebuilt Shop
+  [4.9s]. Server restarted.`; it printed `Changed:`, `Rebuilding...`, `Build
+  complete. (4.9s)` and `Server restarted.` on four lines.
+- `roost db` draws the app's lines as steps on a terminal, `✔︎ Created
+  database shop_dev`, and the migrations `setup` and `reset` run as `roost
+  migrate` draws them. Through a pipe it prints the app's output unchanged.
+- `roost migrate status` draws pending migrations in amber, as its summary
+  counts them; Noora drew them in red.
+
 ## 3.7.1 — 2026-12-11
 
 Generated apps move to swift-roost 3.4.0, which accepts file uploads, builds a

@@ -43,6 +43,22 @@ roost server --port 8080
 db setup` prepares the test database. `roost routes` lists every route, like
 `mix phx.routes`. Both run the app's own executable, so they use exactly the
 server's configuration; they need swift-roost 2.4.0 or later in the app.
+
+On a terminal, `roost routes` draws a table with each route's method, its path
+and, from swift-roost releases after 3.4.0, the controller action or live page
+that handles it (`MonitorController#show`, `MonitorsLive live`, `closure`). The
+client, stream and event endpoints that a live page adds under `_live/` are
+folded into the page; `--all` lists them. `roost routes monitors` keeps the
+routes whose path or handler contains `monitors`, and `--method POST` the POST
+routes. Through a pipe, or with `--format text`, it prints the app's own
+`METHOD  PATH` lines unchanged, and `--format json` the app's JSON Lines.
+
+Generators print each file they write, Rails-style (`  create  <path>`, and
+`  update  Sources/<App>/App.swift` when they register routes or migrations),
+then what to run next. `roost new`, `roost build` and `roost server` build the
+app under the same progress step as `roost migrate` (`✔ Built Shop [10.4s]`),
+and `roost db` draws its steps and the migrations `setup` runs. Off a terminal,
+or with `NO_COLOR` set, output has no colours.
 `roost migrate` runs the app's migrations the same way: `roost migrate` applies
 the pending ones, `status` lists them, `down` (or `rollback`, as in Ecto) rolls
 back the newest, `down --step 2` the two newest and `down --all` every one, and
