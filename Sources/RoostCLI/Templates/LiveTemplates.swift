@@ -24,10 +24,11 @@ enum LiveTemplates {
         import Roost
 
         /// The live \(plural) index, which App.swift routes with `live("/\(plural)", \(pluralName)Live())`.
-        /// To update open pages from a context or a job, give the page an `Info` type and
-        /// its `topics`, and broadcast to them: see "Update open pages from the server"
-        /// in Roost's live pages guide.
+        /// `\(context)` broadcasts each write to the page's topic, so every open page
+        /// of the list updates, whether the write comes from a page, a controller or a job.
         struct \(pluralName)Live: LivePage {
+            typealias Info = \(context).Change
+
             struct State: Sendable {\(scoped ? "\n        let userID: UUID" : "")
                 var \(plural): [\(name)]
                 var form = FormValues([:])
@@ -35,6 +36,17 @@ enum LiveTemplates {
 
             func mount(_ conn: Connection, context: LiveContext) async throws -> State {
                 \(mount)
+            }
+
+            func topics(_ conn: Connection, context: LiveContext) throws -> [String] {
+                [\(scoped ? "try " : "")\(context)(conn).topic]
+            }
+
+            /// Another page, a controller or a job changed the list.
+            func handleInfo(_ info: Info, state: State, conn: Connection) async throws -> State {
+                var next = state
+                next.\(plural) = try await \(context)(conn).list()
+                return next
             }
 
             func handleEvent(_ event: LiveEvent, state: State, conn: Connection) async throws -> State {

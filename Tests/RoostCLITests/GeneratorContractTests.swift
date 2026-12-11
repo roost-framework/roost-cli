@@ -273,6 +273,21 @@ struct GeneratorContractTests {
             == #"scope("/", through: [requireAuth()]) { live("/todos", TodosLive(), title: "Todos") }"#)
         #expect(LiveTemplates.registration(pluralName: "Todos", scopeKey: nil) == #"live("/todos", TodosLive(), title: "Todos")"#)
         #expect(!LiveTemplates.livePage(name: "Todo", pluralName: "Todos", scopeKey: "user_id").contains("LiveRoute"))
+        // Writes broadcast to the page's topic, and the page reloads its list.
+        let livePage = LiveTemplates.livePage(name: "Todo", pluralName: "Todos", scopeKey: "user_id")
+        #expect(livePage.contains("typealias Info = TodosContext.Change"))
+        #expect(livePage.contains("[try TodosContext(conn).topic]"))
+        #expect(livePage.contains("next.todos = try await TodosContext(conn).list()"))
+        let scopedContext = GeneratorTemplates.contextTemplate(
+            name: "Todo", pluralName: "Todos", fields: fields, scopeKey: "user_id", broadcasts: true)
+        #expect(scopedContext.contains(#"var topic: String { "todos:\(todos.owner)" }"#))
+        #expect(scopedContext.contains("self.init(repo: conn.repo(), userID: userID, pubSub: conn.pubSub)"))
+        #expect(scopedContext.components(separatedBy: "await pubSub.broadcast(Change.changed, to: topic)").count == 4)
+        let context = GeneratorTemplates.contextTemplate(name: "Todo", pluralName: "Todos", fields: fields, broadcasts: true)
+        #expect(context.contains(#"var topic: String { "todos" }"#))
+        #expect(context.contains("init(_ conn: Connection) { self.init(repo: conn.repo(), pubSub: conn.pubSub) }"))
+        // A resource that isn't live has no PubSub.
+        #expect(!GeneratorTemplates.contextTemplate(name: "Todo", pluralName: "Todos", fields: fields).contains("pubSub"))
         let page = LiveTemplates.livePage(name: "Todo", pluralName: "Todos", scopeKey: "user_id")
         #expect(page.contains("guard context.todos.owner == state.userID else { throw LiveError.unauthorized }"))
         #expect(page.contains("FormValues(values).decode(TodosContext.permitted)"))

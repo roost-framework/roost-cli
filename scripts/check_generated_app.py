@@ -121,10 +121,14 @@ class LivePage:
 
 
 def check_live(alice, bob, path, prefix, field):
-    """A scoped `roost gen live` index: validation, create, ownership, and delete without reloads."""
+    """A scoped `roost gen live` index: validation, create, broadcast, ownership, and delete without reloads."""
     page = LivePage(alice, path)
+    tab = LivePage(alice, path)
     assert "be blank" in page.push("validate", {field: ""})
     assert "Live &lt;row&gt;" in page.push("save", {field: "Live <row>"})
+    # The context broadcast the write, so the user's other tab updates without a reload.
+    assert "Live &lt;row&gt;" in json.dumps(tab.update()["render"]), "The user's other live page didn't update"
+    tab.close()
     reloaded, _ = alice.request(path)
     row_id = re.search(rf'id="{prefix}-([0-9A-Fa-f-]{{36}})"', reloaded)[1]
     theirs = LivePage(bob, path)

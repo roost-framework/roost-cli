@@ -97,8 +97,9 @@ but its index is a live page, like `mix phx.gen.live`: the list, a create form
 validated as you type, and delete, without page reloads. Show, new, and edit stay
 ordinary pages, and the live forms post to `TaskController` when JavaScript is
 unavailable. App.swift's `routes` serve the page, `Live/TasksLive.swift`, with
-`live("/tasks", TasksLive())`, so the app runs it and a broadcast from a
-context or a job reaches it once the page declares its topics. The controller
+`live("/tasks", TasksLive())`, so the app runs it. `TasksContext` broadcasts
+each write to the page's topic, so every open page of the list updates,
+whether the write comes from a page, a controller or a job. The controller
 is `@Resource(except: [.index])`: the page is the list. Generated live pages
 need swift-roost 3.1.0 or later.
 

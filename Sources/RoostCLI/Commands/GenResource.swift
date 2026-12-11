@@ -94,7 +94,7 @@ struct GenResource: AsyncParsableCommand {
         let migrationType = toPascalCase("create_\(table)")
         var files = [
             ("\(source)/Models/\(name).swift", GeneratorTemplates.model(name: name, tableName: table, fields: parsedFields, scopeKey: scope)),
-            ("\(source)/Contexts/\(plural)Context.swift", GeneratorTemplates.contextTemplate(name: name, pluralName: plural, fields: parsedFields, scopeKey: scope)),
+            ("\(source)/Contexts/\(plural)Context.swift", GeneratorTemplates.contextTemplate(name: name, pluralName: plural, fields: parsedFields, scopeKey: scope, broadcasts: live)),
             (migration.path, registry
                 ? GeneratorTemplates.swiftMigration(name: migrationType, id: migration.id, tableName: table, fields: parsedFields, scopeKey: scope)
                 : GeneratorTemplates.migration(tableName: table, fields: parsedFields, scopeKey: scope)),

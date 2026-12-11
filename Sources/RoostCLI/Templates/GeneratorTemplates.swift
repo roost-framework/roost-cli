@@ -141,7 +141,10 @@ enum GeneratorTemplates {
 
     /// The `ResourceContext` that `@Resource` controllers, the JSON controller,
     /// and the live page read and write records through.
-    static func contextTemplate(name: String, pluralName: String, fields: [ParsedField], scopeKey: String? = nil) -> String {
+    /// - Parameter broadcasts: Whether writes tell the resource's live page, through the app's PubSub.
+    static func contextTemplate(
+        name: String, pluralName: String, fields: [ParsedField], scopeKey: String? = nil, broadcasts: Bool = false
+    ) -> String {
         let editable = fields.filter { $0.isFormField }
         let permitted = editable.map { "\\.\($0.swiftName)" }.joined(separator: ", ")
         let rules = editable.filter { !$0.isOptional && !$0.isArray && ($0.type == .string || $0.type == .text) }
@@ -155,7 +158,29 @@ enum GeneratorTemplates {
             }
         """
         let records = toLowerFirst(pluralName)
+        // A live resource's writes broadcast to its topic, so every open page of the list updates.
+        let change = broadcasts ? """
+
+
+                /// What writes broadcast to the open pages of the list.
+                enum Change: Codable, Sendable { case changed }
+            """ : ""
+        let pubSubField = broadcasts ? "\n    let pubSub: any RoostPubSub" : ""
+        let changed = broadcasts ? "\n        await pubSub.broadcast(Change.changed, to: topic)" : ""
+        /// Returns what `expression` writes, after the broadcast when there is one.
+        func returning(_ expression: String, implicitly: Bool = false) -> String {
+            broadcasts
+                ? "let written = \(expression)\(changed)\n        return written"
+                : implicitly ? expression : "return \(expression)"
+        }
         guard let scopeKey else {
+            let pubSubParameter = broadcasts ? ", pubSub: any RoostPubSub = InMemoryPubSub()" : ""
+            let topic = broadcasts ? """
+
+
+                /// The topic of the open pages of the list.
+                var topic: String { "\(records)" }
+            """ : ""
             return """
             import Roost
 
@@ -163,10 +188,12 @@ enum GeneratorTemplates {
             /// and tests pass a transaction repository.
             struct \(pluralName)Context: ResourceContext {
                 static let permitted = Permitted<\(name)>(\(permitted))
-                let repo: any Repo
+                let repo: any Repo\(pubSubField)
 
-                init(repo: any Repo) { self.repo = repo }
-                init(_ conn: Connection) { self.init(repo: conn.repo()) }
+                init(repo: any Repo\(pubSubParameter)) {
+                    self.repo = repo\(broadcasts ? "\n        self.pubSub = pubSub" : "")
+                }
+                init(_ conn: Connection) { self.init(repo: conn.repo()\(broadcasts ? ", pubSub: conn.pubSub" : "")) }\(change)\(topic)
 
                 func list() async throws -> [\(name)] {
                     try await repo.query(\(name).self).orderBy(\\.createdAt, .asc).all()
@@ -179,17 +206,17 @@ enum GeneratorTemplates {
                 func create(_ changes: Changes<\(name)>) async throws -> \(name) {
                     var record = \(name)()
                     try await Self.validate(changes).apply(to: &record)
-                    return try await repo.insert(record)
+                    \(returning("try await repo.insert(record)"))
                 }
 
                 func update(_ id: UUID, with changes: Changes<\(name)>) async throws -> \(name) {
                     _ = try await get(id)
-                    return try await repo.update(\(name).self, id: id, Self.validate(changes))
+                    \(returning("try await repo.update(\(name).self, id: id, Self.validate(changes))"))
                 }
 
                 func delete(_ id: UUID) async throws {
                     _ = try await get(id)
-                    try await repo.delete(\(name).self, id: id)
+                    try await repo.delete(\(name).self, id: id)\(changed)
                 }
 
             \(validate)
@@ -220,8 +247,14 @@ enum GeneratorTemplates {
                     guard let userID = conn.authenticatedUserID.flatMap(UUID.init(uuidString:)) else {
                         throw NexusHTTPError(.unauthorized, message: "Authentication required")
                     }
-                    self.init(repo: conn.repo(), userID: userID)
+                    self.init(repo: conn.repo(), userID: userID\(broadcasts ? ", pubSub: conn.pubSub" : ""))
                 }
+            """ : ""
+        let topic = broadcasts ? """
+
+
+                /// The topic of the open pages of the owner's list.
+                var topic: String { "\(records):\\(\(records).owner)" }
             """ : ""
         return """
         import Roost
@@ -229,11 +262,11 @@ enum GeneratorTemplates {
         \(doc)
         struct \(pluralName)Context: \(conformance) {
             static let permitted = Permitted<\(name)>(\(permitted))
-            let \(records): ScopedRepo<\(name), UUID>
+            let \(records): ScopedRepo<\(name), UUID>\(pubSubField)
 
-            init(repo: any Repo, \(owner): UUID) {
-                \(records) = repo.scoped(\\\(name).\(ownerField), to: \(owner))
-            }\(connInit)
+            init(repo: any Repo, \(owner): UUID\(broadcasts ? ", pubSub: any RoostPubSub = InMemoryPubSub()" : "")) {
+                \(records) = repo.scoped(\\\(name).\(ownerField), to: \(owner))\(broadcasts ? "\n        self.pubSub = pubSub" : "")
+            }\(connInit)\(change)\(topic)
 
             func list() async throws -> [\(name)] {
                 try await \(records).query().orderBy(\\.createdAt, .asc).all()
@@ -244,15 +277,15 @@ enum GeneratorTemplates {
             }
 
             func create(_ changes: Changes<\(name)>) async throws -> \(name) {
-                try await \(records).insert(Self.validate(changes))
+                \(returning("try await \(records).insert(Self.validate(changes))", implicitly: true))
             }
 
             func update(_ id: UUID, with changes: Changes<\(name)>) async throws -> \(name) {
-                try await \(records).update(id, Self.validate(changes))
+                \(returning("try await \(records).update(id, Self.validate(changes))", implicitly: true))
             }
 
             func delete(_ id: UUID) async throws {
-                try await \(records).delete(id)
+                try await \(records).delete(id)\(changed)
             }
 
         \(validate)

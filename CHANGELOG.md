@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+- The live page of `roost gen live` updates when its list changes elsewhere:
+  its context broadcasts each create, update and delete to a topic of the
+  list, the user's own for a `--scope` resource, and the page listens to it
+  and reloads the list. A write from a controller, a job or another tab
+  showed only after a reload.
+
 ## 3.6.0 — 2026-12-11
 
 Generated apps keep their sessions in an encrypted cookie, so a developer
