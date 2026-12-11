@@ -48,6 +48,17 @@ build`, `roost server` and `roost db` show their progress as steps.
   migrate` draws them. Through a pipe it prints the app's output unchanged.
 - `roost migrate status` draws pending migrations in amber, as its summary
   counts them; Noora drew them in red.
+- `gen resource` and `gen html` write the form once, in `form.esw`, beside a
+  `<Model>Form` component that `new.esw` and `edit.esw` call:
+  `<.todo-form values={values} errors={errors} action="/todos" method="post"
+  submit="Create Todo" />`, like the `<.todo_form>` Phoenix 1.7 generates.
+  Each page had its own copy of the fields, so a change to the form had to be
+  made twice.
+- The generated edit view fills its form with `FormValues(todo,
+  TodosContext.permitted)`, from swift-roost's next release, which reads every
+  permitted field from the record. It listed each field by hand, so a field
+  added to `permitted` and to the form but not to that list showed empty on the
+  edit page, and saving the page set it to `nil` without an error.
 
 ## 3.7.1 — 2026-12-11
 

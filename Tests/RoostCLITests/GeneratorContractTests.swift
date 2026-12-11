@@ -367,6 +367,34 @@ struct GeneratorContractTests {
         #expect(AuthTemplates.confirmationTests(appName: "Probe").contains("app.mailbox.sentEmails"))
     }
 
+    @Test("New and edit pages share one form component, which the edit view fills from the record's permitted fields")
+    func sharedForm() throws {
+        let fields = try FieldParser.parse(["title:string", "notes:text?", "done:bool"])
+        let form = GeneratorTemplates.formTemplate(name: "BlogPost", fields: fields)
+        #expect(form.hasPrefix("<.form action={action} method={method}>"))
+        #expect(form.contains(#"name="notes""#) && form.contains(#"name="done""#))
+        #expect(form.contains("<%= submit %>"))
+        let new = GeneratorTemplates.newTemplate(name: "BlogPost")
+        #expect(new.contains(#"<.blog-post-form values={values} errors={errors} action="/blogPosts" method="post" submit="Create BlogPost" />"#))
+        let edit = GeneratorTemplates.editTemplate(name: "BlogPost")
+        #expect(edit.contains(#"<.blog-post-form values={values} errors={errors} action={"/blogPosts/\(blogPost.id)"} method="put" submit="Update BlogPost" />"#))
+        #expect(!new.contains("<label>") && !edit.contains("<label>"))
+
+        let views = Dictionary(uniqueKeysWithValues: GeneratorTemplates.htmlViews(name: "BlogPost", fields: fields))
+        let component = try #require(views["BlogPostForm.swift"])
+        #expect(component.contains(#"@ESWTemplate("form.esw")"#))
+        #expect(component.contains("struct BlogPostForm: ESWComponent {"))
+        #expect(component.contains("static func render(values: [String: String], errors: ValidationErrors, action: String, method: String, submit: String) -> String {"))
+        let editView = try #require(views["BlogPostEditView.swift"])
+        #expect(editView.contains("self.values = values ?? FormValues(blogPost, BlogPostsContext.permitted).values"))
+        #expect(!editView.contains("String(describing:"))
+
+        // ESW capitalizes each segment's first letter and keeps the rest.
+        #expect(GeneratorTemplates.componentTag("TodoForm") == "todo-form")
+        #expect(GeneratorTemplates.componentTag("URLLinkForm") == "uRLLink-form")
+        #expect(GeneratorTemplates.componentTag("Item2BoxForm") == "item2-box-form")
+    }
+
     @Test("Generated apps require the framework release, not the CLI release")
     func frameworkVersion() {
         let manifest = ProjectTemplates.packageSwift(appName: "Probe", includeDB: true, includeESW: true)

@@ -116,8 +116,9 @@ struct GenResource: AsyncParsableCommand {
                 files.append(("\(source)/Controllers/\(name)Controller.swift", GeneratorTemplates.htmlController(name: name, pluralName: plural, scopeKey: scope, liveIndex: live, bare: bare)))
                 files += [
                     ("\(source)/Views/\(table)/show.esw", GeneratorTemplates.showTemplate(name: name, fields: parsedFields)),
-                    ("\(source)/Views/\(table)/new.esw", GeneratorTemplates.newTemplate(name: name, fields: parsedFields)),
-                    ("\(source)/Views/\(table)/edit.esw", GeneratorTemplates.editTemplate(name: name, fields: parsedFields)),
+                    ("\(source)/Views/\(table)/form.esw", GeneratorTemplates.formTemplate(name: name, fields: parsedFields)),
+                    ("\(source)/Views/\(table)/new.esw", GeneratorTemplates.newTemplate(name: name)),
+                    ("\(source)/Views/\(table)/edit.esw", GeneratorTemplates.editTemplate(name: name)),
                 ]
                 files += GeneratorTemplates.htmlViews(name: name, fields: parsedFields)
                     .filter { !live || $0.0 != "\(plural)IndexView.swift" }

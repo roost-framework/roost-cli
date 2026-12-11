@@ -438,33 +438,16 @@ enum GeneratorTemplates {
         actions.map { "        case .\($0): \($0)" }.joined(separator: "\n")
     }
 
-    private static func formValueExpression(field: ParsedField, model: String) -> String {
-        let value = "\(model).\(field.swiftName)"
-        if field.isArray {
-            return "String(data: try JSONEncoder().encode(\(value)), encoding: .utf8) ?? \"\""
-        }
-        if field.type == .date {
-            return field.isOptional ? "\(value).map { ISO8601DateFormatter().string(from: $0) } ?? \"\"" : "ISO8601DateFormatter().string(from: \(value))"
-        }
-        if field.type == .data {
-            return field.isOptional ? "\(value)?.base64EncodedString() ?? \"\"" : "\(value).base64EncodedString()"
-        }
-        return field.isOptional ? "\(value).map { String(describing: $0) } ?? \"\"" : "String(describing: \(value))"
-    }
-
     /// Editable Swift state and presentation helpers, created once by the CLI.
     static func htmlViews(name: String, fields: [ParsedField]) -> [(String, String)] {
         let singular = toLowerFirst(name)
         let plural = pluralize(singular)
-        let values = fields.filter { $0.isFormField }.map { field in
-            "\"\(field.swiftName)\": \(formValueExpression(field: field, model: singular))"
-        }.joined(separator: ", ")
-        func view(_ type: String, _ template: String, _ body: String) -> (String, String) {
+        func view(_ type: String, _ template: String, _ body: String, doc: String = "", conformance: String = "") -> (String, String) {
             (type + ".swift", """
             import Roost
 
-            @ESWTemplate("\(template).esw")
-            struct \(type) {
+            \(doc)@ESWTemplate("\(template).esw")
+            struct \(type)\(conformance) {
             \(body)
             }
             """)
@@ -481,17 +464,49 @@ enum GeneratorTemplates {
                 var values: [String: String]
                 var errors: ValidationErrors
 
-                init(\(singular): \(name), values: [String: String]? = nil, errors: ValidationErrors = ValidationErrors()) throws {
+                /// The form shows the fields `\(pluralize(name))Context.permitted` lists, as
+                /// stored, or as submitted after a failed save.
+                init(\(singular): \(name), values: [String: String]? = nil, errors: ValidationErrors = ValidationErrors()) {
                     self.\(singular) = \(singular)
+                    self.values = values ?? FormValues(\(singular), \(pluralize(name))Context.permitted).values
                     self.errors = errors
-                    if let values {
-                        self.values = values
-                    } else {
-                        self.values = [\(values.isEmpty ? ":" : values)]
-                    }
                 }
             """),
+            view("\(name)Form", "form", """
+                let values: [String: String]
+                let errors: ValidationErrors
+                let action: String
+                let method: String
+                let submit: String
+
+                static func render(values: [String: String], errors: ValidationErrors, action: String, method: String, submit: String) -> String {
+                    \(name)Form(values: values, errors: errors, action: action, method: method, submit: submit).render()
+                }
+            """, doc: """
+            /// The form the new and edit pages share, as `<.\(componentTag(name + "Form"))>`: change
+            /// its fields once, in form.esw.
+
+            """, conformance: ": ESWComponent"),
         ]
+    }
+
+    /// The tag ESW maps to the component type `name`: `<.blog-post-form>` for
+    /// `BlogPostForm`. ESW capitalizes each segment's first letter and keeps
+    /// the rest, so an acronym keeps its case: `uRLLink-form` for `URLLinkForm`.
+    static func componentTag(_ name: String) -> String {
+        var tag = ""
+        var previous: Character?
+        for character in name {
+            if character.isUppercase, let previous, previous.isLowercase || previous.isNumber {
+                tag += "-" + character.lowercased()
+            } else if previous == nil {
+                tag += character.lowercased()
+            } else {
+                tag.append(character)
+            }
+            previous = character
+        }
+        return tag
     }
 
     // MARK: - ESW Views: Index (List)
@@ -558,25 +573,33 @@ enum GeneratorTemplates {
         """
     }
 
-    // MARK: - ESW Views: New
+    // MARK: - ESW Views: Form
 
-    static func newTemplate(name: String, fields: [ParsedField]) -> String {
-        let lowerPlural = pluralize(toLowerFirst(name))
-        let formFields = fields.filter { $0.isFormField }
-
-        let fieldInputs = formFields.map { field in
-            buildFormInput(for: field, modelVar: nil)
+    /// The fields of the form `new.esw` and `edit.esw` share, through the
+    /// `\(name)Form` component.
+    static func formTemplate(name: String, fields: [ParsedField]) -> String {
+        let fieldInputs = fields.filter { $0.isFormField }.map { field in
+            buildFormInput(for: field)
         }.joined(separator: "\n\n")
 
         return """
-        <h1>New \(name)</h1>
-
-        <.form action="/\(lowerPlural)" method="post">
+        <.form action={action} method={method}>
 
         \(fieldInputs)
 
-            <button type="submit">Create \(name)</button>
+            <button type="submit"><%= submit %></button>
         </.form>
+        """
+    }
+
+    // MARK: - ESW Views: New
+
+    static func newTemplate(name: String) -> String {
+        let lowerPlural = pluralize(toLowerFirst(name))
+        return """
+        <h1>New \(name)</h1>
+
+        <.\(componentTag(name + "Form")) values={values} errors={errors} action="/\(lowerPlural)" method="post" submit="Create \(name)" />
 
         <p><a href="/\(lowerPlural)">Back</a></p>
         """
@@ -584,24 +607,13 @@ enum GeneratorTemplates {
 
     // MARK: - ESW Views: Edit
 
-    static func editTemplate(name: String, fields: [ParsedField]) -> String {
+    static func editTemplate(name: String) -> String {
         let lowerName = toLowerFirst(name)
         let lowerPlural = pluralize(lowerName)
-        let formFields = fields.filter { $0.isFormField }
-
-        let fieldInputs = formFields.map { field in
-            buildFormInput(for: field, modelVar: lowerName)
-        }.joined(separator: "\n\n")
-
         return """
         <h1>Edit \(name)</h1>
 
-        <.form action={"/\(lowerPlural)/\\(\(lowerName).id)"} method="put">
-
-        \(fieldInputs)
-
-            <button type="submit">Update \(name)</button>
-        </.form>
+        <.\(componentTag(name + "Form")) values={values} errors={errors} action={"/\(lowerPlural)/\\(\(lowerName).id)"} method="put" submit="Update \(name)" />
 
         <p><a href="/\(lowerPlural)/<%= \(lowerName).id %>">Cancel</a></p>
         """
@@ -662,8 +674,8 @@ enum GeneratorTemplates {
 
     // MARK: - Private Helpers
 
-    /// Generates an HTML form input. When `modelVar` is non-nil, pre-populates with existing values.
-    private static func buildFormInput(for field: ParsedField, modelVar: String?) -> String {
+    /// Generates an HTML form input that shows `values[name]` and `errors[name]`.
+    private static func buildFormInput(for field: ParsedField) -> String {
         let key = field.swiftName
         let value = "<%= values[\"\(key)\"] ?? \"\" %>"
         let control: String
