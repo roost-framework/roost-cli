@@ -1,11 +1,14 @@
 # Changelog
 
-## Unreleased
+## 3.7.0 — 2026-12-11
 
 `roost migrate` takes its commands and options from roost, with help of its
 own, and builds the app only when it changed. `roost migrate convert` moves an
 app's SQL migrations to a registry. A mistyped command gets a suggestion, and
-`roost completion` prints the shell completion script.
+`roost completion` prints the shell completion script. `roost gen auth`
+confirms emails and writes a settings page, and the page of `roost gen live`
+updates when its list changes elsewhere. Generated apps still need swift-roost
+3.3.0.
 
 - A mistyped command is answered with the closest one, and exits 64:
   `roost migrations` prints `Unknown command 'migrations'. Did you mean
