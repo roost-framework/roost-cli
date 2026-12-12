@@ -293,6 +293,9 @@ def main():
         print(f"Published Roost {framework['version']} resolved at {framework['revision']}.", flush=True)
     print("Generated SwiftPM app compiled.", flush=True)
     env = dict(os.environ)
+    # A connection URL takes precedence over the local scratch database's name and host.
+    env.pop("DATABASE_URL", None)
+    env.pop("ROOST_TEST_DATABASE_URL", None)
     env.update(DB_HOST=env.get("DB_HOST", "localhost"), DB_PORT=env.get("DB_PORT", "5432"),
                DB_USER=env.get("DB_USER", getpass.getuser()), DB_PASSWORD=env.get("DB_PASSWORD", ""),
                DB_NAME="roost_acceptance_" + uuid.uuid4().hex[:16])
