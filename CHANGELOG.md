@@ -24,6 +24,10 @@
   asked, when roost knows it, and the command's `--help`. A mistyped command
   or option keeps its suggestion, `Did you mean '--step'?`. Through a pipe,
   roost prints ArgumentParser's text unchanged, as before.
+- `roost routes --all` names the ESW client that every live page of a
+  swift-roost 3.6.0 app loads from `/_live/assets/esw-live.js`: `ESW client`,
+  where an endpoint of no page showed `? assets`. Like a page's own endpoints,
+  it is left out without `--all`.
 
 ## 3.8.0 — 2026-12-11
 

@@ -53,6 +53,23 @@ struct RouteListingTests {
         #expect(routes[6].handler == .closure)
     }
 
+    @Test("The client every live page loads belongs to no page, and --all names it")
+    func sharedClient() {
+        let listing = """
+            {"command":"routes","protocol":1,"type":"begin"}
+            {"handler":"live","internal":false,"method":"GET","page":"MonitorsLive","path":"/monitors","type":"route"}
+            {"endpoint":"stream","handler":"live","internal":true,"method":"GET","page":"MonitorsLive","path":"/monitors/_live/:live_id/stream","type":"route"}
+            {"endpoint":"assets","handler":"live","internal":true,"method":"GET","path":"/_live/assets/:live_asset","type":"route"}
+            {"command":"routes","count":3,"type":"summary"}
+            """
+        let routes = routes(RouteListing.parse(listing))
+        #expect(routes[2] == ListedRoute(method: "GET", path: "/_live/assets/:live_asset", handler: .live(page: ""),
+                                         isInternal: true, endpoint: "assets"))
+        #expect(RouteSelection(routes).rows.map(\.route.path) == ["/monitors"])
+        let cells = RouteTable.data(RouteSelection(routes, all: true), handlers: true).rows.map { $0.map { $0.plain() } }
+        #expect(cells.last == ["GET", "/_live/assets/:live_asset", "ESW client"])
+    }
+
     @Test("The text table of an earlier swift-roost parses, with live endpoints marked by their path")
     func text() {
         guard case .text(let routes) = RouteListing.parse(Self.text) else { Issue.record("not text"); return }

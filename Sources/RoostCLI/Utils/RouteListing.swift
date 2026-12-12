@@ -5,6 +5,8 @@ import Foundation
 struct ListedRoute: Equatable {
     enum Handler: Equatable {
         case controller(String, action: String)
+        /// A live page, or one of its endpoints. `page` is empty for the ESW client that
+        /// every live page loads from `/_live/assets/`, which belongs to no page.
         case live(page: String)
         case closure
     }
@@ -108,7 +110,7 @@ enum RouteListing {
         let handler: ListedRoute.Handler =
             switch line.handler {
             case "controller": .controller(line.controller ?? "?", action: line.action ?? "?")
-            case "live": .live(page: line.page ?? "?")
+            case "live": .live(page: line.page ?? "")
             default: .closure
             }
         return ListedRoute(method: method, path: path, handler: handler, isInternal: line.internal ?? false, endpoint: line.endpoint)
@@ -253,7 +255,8 @@ enum RouteTable {
         case .controller(let controller, let action)?:
             return "\(controller)\(.muted("#"))\(action)"
         case .live(let page)?:
-            return row.route.isInternal ? "\(.muted("\(page) \(row.route.endpoint ?? "endpoint")"))" : "\(page) \(.accent("live"))"
+            guard row.route.isInternal else { return "\(page) \(.accent("live"))" }
+            return page.isEmpty ? "\(.muted("ESW client"))" : "\(.muted("\(page) \(row.route.endpoint ?? "endpoint")"))"
         case .closure?:
             return "\(.muted("closure"))"
         case nil:
