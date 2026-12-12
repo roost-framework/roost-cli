@@ -1,6 +1,10 @@
 # Changelog
 
-## Unreleased
+## 3.9.0 — 2026-12-12
+
+Generated apps move to swift-roost 3.6.0, whose live pages share one client, and
+their templates no longer warn about values ESW doesn't render. A mistake in
+roost's arguments is drawn as an error alert with what to try next.
 
 - Generated templates no longer warn that `'appendEscaped' is deprecated`
   when they show a field ESW doesn't render as it is. ESW 1.14 outputs only
