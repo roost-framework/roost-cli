@@ -19,6 +19,11 @@
   applies every pending migration, and give the command that rolls back:
   `roost migrate down --step 2`, or `roost migrate down --all`. They failed
   with `Unknown option '--step'` alone.
+- On a terminal, a mistake in roost's arguments is drawn as the error alert
+  its commands draw, with what to try next: the command that does what was
+  asked, when roost knows it, and the command's `--help`. A mistyped command
+  or option keeps its suggestion, `Did you mean '--step'?`. Through a pipe,
+  roost prints ArgumentParser's text unchanged, as before.
 
 ## 3.8.0 — 2026-12-11
 

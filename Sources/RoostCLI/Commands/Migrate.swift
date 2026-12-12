@@ -69,13 +69,13 @@ struct Migrate: AsyncParsableCommand {
         func validate() throws {
             if let step {
                 throw ValidationError("""
-                    roost migrate up applies every pending migration and takes no --step. \
+                    roost migrate up applies every pending migration and takes no --step.
                     To roll back the newest \(step == 1 ? "migration" : "\(step)"), run: roost migrate down --step \(step)
                     """)
             }
             if all {
                 throw ValidationError("""
-                    roost migrate up applies every pending migration and takes no --all. \
+                    roost migrate up applies every pending migration and takes no --all.
                     To roll back every migration, run: roost migrate down --all
                     """)
             }

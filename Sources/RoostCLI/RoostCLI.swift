@@ -23,15 +23,30 @@ struct RoostCLI: AsyncParsableCommand {
         ]
     )
 
-    /// Names a mistyped command, such as `migrations` for `migrate`, before parsing.
+    /// Names a mistyped command, such as `migrations` for `migrate`, before parsing, and
+    /// draws a mistake in the arguments as an error alert on a terminal.
     static func main() async {
         let arguments: [String]
         do {
             arguments = try CommandSuggestions.check(Array(CommandLine.arguments.dropFirst()), root: Self.self)
         } catch {
-            FileHandle.standardError.write(Data(error.report.utf8))
+            if !ArgumentAlert.draw(report: error.report) {
+                FileHandle.standardError.write(Data(error.report.utf8))
+            }
             Foundation.exit(ExitCode.validationFailure.rawValue)
         }
-        await main(arguments)
+        do {
+            var command = try parseAsRoot(arguments)
+            if var asynchronous = command as? AsyncParsableCommand {
+                try await asynchronous.run()
+            } else {
+                try command.run()
+            }
+        } catch {
+            if exitCode(for: error) == .validationFailure, ArgumentAlert.draw(report: fullMessage(for: error)) {
+                Foundation.exit(ExitCode.validationFailure.rawValue)
+            }
+            exit(withError: error)
+        }
     }
 }
