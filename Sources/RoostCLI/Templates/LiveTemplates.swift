@@ -148,6 +148,19 @@ enum LiveTemplates {
     private static func input(for field: ParsedField) -> String {
         let attributes = "field={form[\"\(field.swiftName)\"]} label=\"\(field.displayName)\""
         if field.isTextarea || field.isArray { return "<.textarea \(attributes) />" }
+        if field.type == .bool && field.isOptional {
+            let key = field.swiftName
+            return """
+            <label>\(field.displayName)
+                <select name="\(key)">
+                    <option value="">Not set</option>
+                    <option value="false" selected={form["\(key)"].value == "false"}>No</option>
+                    <option value="true" selected={form["\(key)"].value == "true"}>Yes</option>
+                </select>
+                <small :for={error in form["\(key)"].errors} :key={error} role="alert">{error}</small>
+            </label>
+            """
+        }
         switch field.type {
         case .bool: return "<.input \(attributes) type=\"checkbox\" />"
         case .int: return "<.input \(attributes) type=\"number\" />"

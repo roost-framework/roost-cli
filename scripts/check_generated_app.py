@@ -153,7 +153,7 @@ def check_http(base):
     alice.request("/api/todos", method="POST", value={"title": "Bypass", "done": False}, status=403)
     invalid, _ = alice.request("/todos", form={"title": "", "done": "true", "_csrf_token": token}, status=422)
     assert "role=\"alert\"" in invalid and "checked" in invalid
-    _, headers = alice.request("/todos", form={"title": "Walk <Swift> & +", "_csrf_token": token}, status=303)
+    _, headers = alice.request("/todos", form={"title": "Walk <Swift> & +", "approved": "false", "_csrf_token": token}, status=303)
     location = headers["Location"]
     todo_id = location.rsplit("/", 1)[1]
     shown, _ = alice.request(location)
@@ -167,7 +167,13 @@ def check_http(base):
     assert changed["id"].lower() == todo_id.lower() and changed["done"] is True
     assert len(json.loads(alice.request("/api/todos")[0])) == 1, "Update inserted an extra row"
     token = alice.csrf(location + "/edit")
-    alice.request(location, form={"_method": "PUT", "title": "Edited", "_csrf_token": token}, status=303)
+    edit, _ = alice.request(location + "/edit")
+    control = re.search(r'<select name="approved">(.*?)</select>', edit, re.S)
+    assert control and re.search(r'<option value="false" +selected', control[1]), edit
+    for value, expected in (("false", False), ("true", True), ("", None)):
+        alice.request(location, form={"_method": "PUT", "title": "Edited", "approved": value, "_csrf_token": token}, status=303)
+        saved = json.loads(alice.request("/api/todos/" + todo_id)[0])
+        assert saved.get("approved") is expected, saved
     row = json.loads(alice.request("/api/todos/" + todo_id)[0])
     assert row["title"] == "Edited" and row["done"] is False
     # Second resource proves namespaced index/new/edit/show templates coexist.
@@ -220,7 +226,7 @@ def prepare(cli, workspace):
     app = workspace / "TodoWorkshop"
     run([cli, "new", "TodoWorkshop"], cwd=workspace, log=workspace / "generate.log")
     run([cli, "gen", "auth"], cwd=app)
-    run([cli, "gen", "resource", "Todo", "title:string", "done:bool", "--both", "--scope", "user_id"], cwd=app)
+    run([cli, "gen", "resource", "Todo", "title:string", "done:bool", "approved:bool:optional", "--both", "--scope", "user_id"], cwd=app)
     # Both processes edit App.swift and allocate migration versions in the same project.
     with ThreadPoolExecutor(max_workers=2) as pool:
         futures = [pool.submit(run, [cli, "gen", "resource", *fields], cwd=app) for fields in
@@ -235,7 +241,7 @@ def prepare(cli, workspace):
     # A field of every type, a date, data and an array first, where the list and the live page show them.
     # Their templates must output each one through a value ESW renders, which the build checks.
     every_type = ["starts_at:date", "poster:data?", "tags:string[]", "title:string", "body:text?", "seats:int",
-                  "price:double", "published:bool", "token:uuid", "meta:json", "ends_at:date?", "files:data[]",
+                  "price:double", "published:bool", "approved:bool?", "token:uuid", "meta:json", "ends_at:date?", "files:data[]",
                   "scores:double[]", "sessions:date[]", "category:reference?"]
     run([cli, "gen", "resource", "Event", *every_type], cwd=app)
     run([cli, "gen", "live", "Meetup", *every_type], cwd=app)

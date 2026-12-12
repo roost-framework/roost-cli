@@ -679,7 +679,15 @@ enum GeneratorTemplates {
         let key = field.swiftName
         let value = "<%= values[\"\(key)\"] ?? \"\" %>"
         let control: String
-        if field.type == .bool && !field.isArray {
+        if field.type == .bool && field.isOptional && !field.isArray {
+            control = """
+            <select name="\(key)">
+                <option value="">Not set</option>
+                <option value="false" <%= values["\(key)"] == "false" ? "selected" : "" %>>No</option>
+                <option value="true" <%= values["\(key)"] == "true" ? "selected" : "" %>>Yes</option>
+            </select>
+            """
+        } else if field.type == .bool && !field.isArray {
             control = "<input type=\"checkbox\" name=\"\(key)\" value=\"true\" <%= [\"true\", \"on\", \"1\"].contains(values[\"\(key)\"] ?? \"\") ? \"checked\" : \"\" %>>"
         } else if field.isTextarea || field.isArray {
             control = "<textarea name=\"\(key)\">\(value)</textarea>"
