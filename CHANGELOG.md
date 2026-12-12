@@ -1,5 +1,21 @@
 # Changelog
 
+## Unreleased
+
+- Generated templates no longer warn that `'appendEscaped' is deprecated`
+  when they show a field ESW doesn't render as it is. ESW 1.14 outputs only
+  strings, numbers, booleans, UUIDs and their optionals, and the show, index
+  and live pages printed dates, data and arrays as they were, starting with
+  the `Created:` line of every `show.esw`. They now write
+  `post.createdAt.formatted(date: .abbreviated, time: .shortened)` for a date,
+  `post.cover.base64EncodedString()` for data, as the form takes it, and
+  `post.tags.joined(separator: ", ")` for an array, its elements formatted the
+  same way. ESW 2.0 makes the warning an error. To fix a resource generated
+  before, edit its `show.esw`, `index.esw` or `index.live.hesw` the same way.
+- The acceptance check generates a resource and a live page with a field of
+  every type, and fails if the app's build warns that a template output doesn't
+  conform to `ESWRenderable`.
+
 ## 3.8.0 — 2026-12-11
 
 Generated apps move to swift-roost 3.5.0 and ESW 1.14.0. Every command now looks like `roost migrate`: `roost routes` draws a table,

@@ -301,6 +301,54 @@ struct GeneratorContractTests {
         #expect(template.contains(#"<tr :for={todo in todos} :key={todo.id} id={"todo-\(todo.id)"}>"#))
     }
 
+    @Test("Templates output each field type as a value ESW renders: dates formatted, data as base64, arrays joined")
+    func renderedFields() throws {
+        let expected = [
+            "title:string": "event.title",
+            "body:text?": "event.body",
+            "count:int": "event.count",
+            "price:double": "event.price",
+            "open:bool": "event.open",
+            "token:uuid": "event.token",
+            "venue:reference": "event.venueId",
+            "meta:json": "event.meta",
+            "startsAt:date": "event.startsAt.formatted(date: .abbreviated, time: .shortened)",
+            "endsAt:date?": "event.endsAt?.formatted(date: .abbreviated, time: .shortened)",
+            "poster:data": "event.poster.base64EncodedString()",
+            "thumbnail:data?": "event.thumbnail?.base64EncodedString()",
+            "tags:string[]": #"event.tags.joined(separator: ", ")"#,
+            "aliases:string[]?": #"event.aliases?.joined(separator: ", ")"#,
+            "seats:int[]": #"event.seats.map(String.init(describing:)).joined(separator: ", ")"#,
+            "sessions:date[]": #"event.sessions.map { $0.formatted(date: .abbreviated, time: .shortened) }.joined(separator: ", ")"#,
+            "files:data[]": #"event.files.map { $0.base64EncodedString() }.joined(separator: ", ")"#,
+        ]
+        for (argument, value) in expected {
+            let field = try #require(try FieldParser.parse([argument]).first)
+            #expect(field.displayValue(of: "event") == value, "\(argument)")
+        }
+
+        let fields = try FieldParser.parse(["startsAt:date", "poster:data?", "tags:string[]", "title:string"])
+        let show = GeneratorTemplates.showTemplate(name: "Event", fields: fields)
+        #expect(show.contains("<h1><%= event.startsAt.formatted(date: .abbreviated, time: .shortened) %></h1>"))
+        #expect(show.contains("<p><small>Created: <%= event.createdAt.formatted(date: .abbreviated, time: .shortened) %></small></p>"))
+        #expect(show.contains("<p><strong>poster:</strong> <%= event.poster?.base64EncodedString() %></p>"))
+        #expect(show.contains(#"<p><strong>tags:</strong> <%= event.tags.joined(separator: ", ") %></p>"#))
+        #expect(show.contains("<p><strong>title:</strong> <%= event.title %></p>"))
+        #expect(GeneratorTemplates.showTemplate(name: "Event", fields: []).contains("<h1><%= event.id %></h1>"))
+        let list = GeneratorTemplates.listTemplate(name: "Event", fields: fields)
+        #expect(list.contains("<td><%= event.startsAt.formatted(date: .abbreviated, time: .shortened) %></td>"))
+        #expect(list.contains(#"<td><%= event.tags.joined(separator: ", ") %></td>"#))
+        let live = LiveTemplates.liveTemplate(name: "Event", pluralName: "Events", fields: fields)
+        #expect(live.contains("<td>{event.startsAt.formatted(date: .abbreviated, time: .shortened)}</td>"))
+        #expect(live.contains("<td>{event.poster?.base64EncodedString()}</td>"))
+        // No template outputs a date, data or an array as it is.
+        for template in [show, list, live] {
+            for property in ["createdAt", "startsAt", "poster", "tags"] {
+                #expect(!template.contains("event.\(property) %>") && !template.contains("event.\(property)}"), "\(property)")
+            }
+        }
+    }
+
     @Test("Generated auth resets a password by email with a hashed, expiring, single-use token")
     func passwordReset() {
         let routes = AuthTemplates.authRoutes()

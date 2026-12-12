@@ -224,6 +224,13 @@ def prepare(cli, workspace):
     # The names @Resource derives must match the generated ones, or this fails to compile.
     run([cli, "gen", "resource", "Category", "name:string", "--bare"], cwd=app)
     run([cli, "gen", "live", "Task", "title:string", "--scope", "user_id"], cwd=app)
+    # A field of every type, a date, data and an array first, where the list and the live page show them.
+    # Their templates must output each one through a value ESW renders, which the build checks.
+    every_type = ["starts_at:date", "poster:data?", "tags:string[]", "title:string", "body:text?", "seats:int",
+                  "price:double", "published:bool", "token:uuid", "meta:json", "ends_at:date?", "files:data[]",
+                  "scores:double[]", "sessions:date[]", "category:reference?"]
+    run([cli, "gen", "resource", "Event", *every_type], cwd=app)
+    run([cli, "gen", "live", "Meetup", *every_type], cwd=app)
     model = app / "Sources/TodoWorkshop/Models/Todo.swift"
     before = model.read_bytes()
     result = run([cli, "gen", "resource", "Todo", "title:string"], cwd=app, succeeds=False)
@@ -262,7 +269,9 @@ def main():
     app = workspace / "TodoWorkshop" if options.reuse else prepare(cli, workspace)
     if options.prepare_only:
         return
-    run(["swift", "build"], cwd=app, log=workspace / "app-build.log")
+    build = run(["swift", "build"], cwd=app, log=workspace / "app-build.log")
+    unrenderable = [line for line in build.splitlines() if "must conform to ESWRenderable" in line]
+    assert not unrenderable, "A generated template outputs a value ESW doesn't render:\n" + "\n".join(unrenderable)
     pins = {pin["identity"]: pin["state"] for pin in json.loads((app / "Package.resolved").read_text())["pins"]}
     if options.published_framework:
         framework = pins["swift-roost"]

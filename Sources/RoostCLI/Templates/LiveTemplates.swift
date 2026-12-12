@@ -109,7 +109,7 @@ enum LiveTemplates {
         let plural = toLowerFirst(pluralName)
         let inputs = fields.map { "    " + input(for: $0) }.joined(separator: "\n")
         let headers = fields.prefix(3).map { "<th>\($0.swiftName)</th>" }.joined(separator: "\n            ")
-        let cells = fields.prefix(3).map { "<td>{\(singular).\($0.swiftName)}</td>" }.joined(separator: "\n            ")
+        let cells = fields.prefix(3).map { "<td>{\($0.displayValue(of: singular))}</td>" }.joined(separator: "\n            ")
         return """
         <h1>\(pluralName)</h1>
 

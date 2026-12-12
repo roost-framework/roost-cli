@@ -117,6 +117,31 @@ struct ParsedField {
         }
     }
 
+    /// The Swift expression a template outputs for this field of `record`, such as
+    /// `post.title`. ESW only outputs strings, numbers, booleans and UUIDs, so a date is
+    /// formatted, data is shown as base64, as the form takes it, and an array as its
+    /// elements joined by commas.
+    func displayValue(of record: String) -> String {
+        let property = "\(record).\(swiftName)"
+        // A reference is a UUID, whatever its type says.
+        if isReference { return property }
+        let value = property + (isOptional ? "?" : "")
+        guard isArray else {
+            switch type {
+            case .date: return "\(value).formatted(date: .abbreviated, time: .shortened)"
+            case .data: return "\(value).base64EncodedString()"
+            default: return property
+            }
+        }
+        let strings = switch type {
+        case .string, .text, .json: ""
+        case .date: ".map { $0.formatted(date: .abbreviated, time: .shortened) }"
+        case .data: ".map { $0.base64EncodedString() }"
+        case .int, .double, .bool, .uuid: ".map(String.init(describing:))"
+        }
+        return "\(value)\(strings).joined(separator: \", \")"
+    }
+
     /// Whether this field should be rendered as a textarea in forms.
     var isTextarea: Bool {
         type == .text || type == .json

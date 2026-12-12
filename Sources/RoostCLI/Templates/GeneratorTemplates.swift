@@ -516,7 +516,7 @@ enum GeneratorTemplates {
         let lowerPlural = pluralize(String(lowerName))
 
         let headerCells = fields.prefix(3).map { "<th>\($0.swiftName)</th>" }.joined(separator: "\n            ")
-        let bodyCells = fields.prefix(3).map { "<td><%= \(lowerName).\($0.swiftName) %></td>" }.joined(separator: "\n            ")
+        let bodyCells = fields.prefix(3).map { "<td><%= \($0.displayValue(of: lowerName)) %></td>" }.joined(separator: "\n            ")
 
         return """
         <h1>\(name) List</h1>
@@ -552,13 +552,13 @@ enum GeneratorTemplates {
         let lowerPlural = pluralize(String(lowerName))
 
         let fieldLines = fields.filter { $0.isFormField }.map { field in
-            "<p><strong>\(field.swiftName):</strong> <%= \(lowerName).\(field.swiftName) %></p>"
+            "<p><strong>\(field.swiftName):</strong> <%= \(field.displayValue(of: lowerName)) %></p>"
         }.joined(separator: "\n")
 
         return """
-        <h1><%= \(lowerName).\(fields.first?.swiftName ?? "id") %></h1>
+        <h1><%= \(fields.first?.displayValue(of: lowerName) ?? "\(lowerName).id") %></h1>
 
-        <p><small>Created: <%= \(lowerName).createdAt %></small></p>
+        <p><small>Created: <%= \(lowerName).createdAt.formatted(date: .abbreviated, time: .shortened) %></small></p>
 
         \(fieldLines)
 
