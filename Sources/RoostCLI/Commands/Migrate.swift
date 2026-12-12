@@ -59,6 +59,28 @@ struct Migrate: AsyncParsableCommand {
         @OptionGroup var credentials: Credentials
         @OptionGroup var options: BuildOptions
 
+        /// Rollback's options, read only to say where they belong: `up` applies every pending migration.
+        @Option(name: .long, help: .private)
+        var step: Int?
+
+        @Flag(name: .long, help: .private)
+        var all = false
+
+        func validate() throws {
+            if let step {
+                throw ValidationError("""
+                    roost migrate up applies every pending migration and takes no --step. \
+                    To roll back the newest \(step == 1 ? "migration" : "\(step)"), run: roost migrate down --step \(step)
+                    """)
+            }
+            if all {
+                throw ValidationError("""
+                    roost migrate up applies every pending migration and takes no --all. \
+                    To roll back every migration, run: roost migrate down --all
+                    """)
+            }
+        }
+
         func run() async throws {
             try await Migrate.launch(["up"], format: format, credentials: credentials, options: options)
         }

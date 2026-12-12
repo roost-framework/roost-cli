@@ -15,6 +15,10 @@
 - The acceptance check generates a resource and a live page with a field of
   every type, and fails if the app's build warns that a template output doesn't
   conform to `ESWRenderable`.
+- `roost migrate up --step 2` and `roost migrate up --all` say that `up`
+  applies every pending migration, and give the command that rolls back:
+  `roost migrate down --step 2`, or `roost migrate down --all`. They failed
+  with `Unknown option '--step'` alone.
 
 ## 3.8.0 — 2026-12-11
 

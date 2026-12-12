@@ -32,7 +32,12 @@ struct MigrateArgumentTests {
         (["migrate", "down", "--stpe", "1"], "Unknown option '--stpe'. Did you mean '--step'?"),
         (["migrate", "down", "--step", "1", "--all"], "Pass --step or --all, not both."),
         (["migrate", "rollback", "--step=-1"], "--step takes 0 or more, not -1."),
-        (["migrate", "up", "--step", "1"], "Unknown option '--step'"),
+        (["migrate", "up", "--step", "1"],
+         "roost migrate up applies every pending migration and takes no --step. To roll back the newest migration, run: roost migrate down --step 1"),
+        (["migrate", "--step", "2"],
+         "roost migrate up applies every pending migration and takes no --step. To roll back the newest 2, run: roost migrate down --step 2"),
+        (["migrate", "up", "--all"],
+         "roost migrate up applies every pending migration and takes no --all. To roll back every migration, run: roost migrate down --all"),
         (["migrate", "status", "--format", "yaml"], "The value 'yaml' is invalid for '--format <format>'"),
         (["migrate", "plan", "--direction", "sideways"], "The value 'sideways' is invalid for '--direction <direction>'"),
     ])
