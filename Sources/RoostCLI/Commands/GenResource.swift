@@ -45,6 +45,8 @@ struct GenResource: AsyncParsableCommand {
             return try await GenResource.parse(answers.arguments).run()
         }
         let context = try resolveProject()
+        let lock = try context.lockForEditing()
+        defer { close(lock) }
         let plan = try plan(in: context)
         let app = try ProjectEditor.registeredApp(in: context, routes: plan.registrations, migrations: plan.migrations)
         try FileCreator.create(plan.files, in: context.root)

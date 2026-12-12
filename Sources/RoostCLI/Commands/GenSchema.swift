@@ -23,6 +23,8 @@ struct GenSchema: AsyncParsableCommand {
             else { return }
             return try await GenSchema.parse(answers.arguments).run()
         }
+        let lock = try context.lockForEditing()
+        defer { close(lock) }
         let plan = try plan(name: name, in: context)
         let app = try plan.migrations.isEmpty ? nil : ProjectEditor.registeredApp(in: context, routes: [], migrations: plan.migrations)
         try FileCreator.create(plan.files, in: context.root)

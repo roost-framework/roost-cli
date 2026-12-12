@@ -25,6 +25,8 @@ extension Migrate {
 
         func run() async throws {
             let context = try resolveProject()
+            let lock = try context.lockForEditing()
+            defer { close(lock) }
             let conversion: MigrationConversion
             do throws(MigrationConversion.Refusal) {
                 conversion = try MigrationConversion.plan(root: context.root, appName: context.appName)

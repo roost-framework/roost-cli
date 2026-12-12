@@ -11,6 +11,7 @@ DB_HOST/DB_PORT/DB_USER/DB_PASSWORD configure the local test server. DB_NAME is
 never reused: this script creates and drops a uniquely named database.
 """
 import argparse
+from concurrent.futures import ThreadPoolExecutor
 import getpass
 import html
 import http.cookiejar
@@ -220,9 +221,16 @@ def prepare(cli, workspace):
     run([cli, "new", "TodoWorkshop"], cwd=workspace, log=workspace / "generate.log")
     run([cli, "gen", "auth"], cwd=app)
     run([cli, "gen", "resource", "Todo", "title:string", "done:bool", "--both", "--scope", "user_id"], cwd=app)
-    run([cli, "gen", "resource", "Note", "body:text"], cwd=app)
-    # The names @Resource derives must match the generated ones, or this fails to compile.
-    run([cli, "gen", "resource", "Category", "name:string", "--bare"], cwd=app)
+    # Both processes edit App.swift and allocate migration versions in the same project.
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        futures = [pool.submit(run, [cli, "gen", "resource", *fields], cwd=app) for fields in
+                   (["Note", "body:text"], ["Category", "name:string", "--bare"])]
+        for future in futures:
+            future.result()
+    registry = (app / "Sources/TodoWorkshop/App.swift").read_text()
+    assert "CreateNotes()" in registry and "CreateCategories()" in registry
+    versions = [path.name.split("_")[0] for path in (app / "Sources/TodoWorkshop/Migrations").glob("*.swift")]
+    assert len(versions) == len(set(versions))
     run([cli, "gen", "live", "Task", "title:string", "--scope", "user_id"], cwd=app)
     # A field of every type, a date, data and an array first, where the list and the live page show them.
     # Their templates must output each one through a value ESW renders, which the build checks.

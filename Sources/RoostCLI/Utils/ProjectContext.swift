@@ -5,6 +5,20 @@ import Foundation
 struct ProjectContext {
     let root: String
     let appName: String
+
+    /// A generator replaces App.swift atomically, so lock the stable project directory.
+    /// Closing the descriptor releases the lock, including when a command exits early.
+    func lockForEditing() throws -> Int32 {
+        let fd = open(root, O_RDONLY | O_DIRECTORY | O_CLOEXEC)
+        guard fd >= 0 else { throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO) }
+        while flock(fd, LOCK_EX) != 0 {
+            if errno == EINTR { continue }
+            let error = POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO)
+            close(fd)
+            throw error
+        }
+        return fd
+    }
 }
 
 func resolveProject() throws -> ProjectContext {

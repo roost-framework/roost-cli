@@ -25,6 +25,8 @@ struct GenMigration: AsyncParsableCommand {
     func run() async throws {
         let context = try resolveProject()
         let name = try name ?? GeneratorWizard.inTerminal(context, example: "roost gen migration AddSlugToPosts").migrationName()
+        let lock = try context.lockForEditing()
+        defer { close(lock) }
         let description = toSnakeCaseFromPascal(name).replacing(#/[^a-z0-9_]/#) { _ in "_" }
         guard ProjectDiscovery.hasMigrationRegistry(root: context.root, appName: context.appName) else {
             let migration = ProjectEditor.nextMigration(in: context, description: description, registry: false)

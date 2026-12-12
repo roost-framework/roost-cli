@@ -10,6 +10,8 @@ struct GenAuth: AsyncParsableCommand {
 
     func run() async throws {
         let context = try resolveProject()
+        let lock = try context.lockForEditing()
+        defer { close(lock) }
         let source = "Sources/\(context.appName)"
         guard FileManager.default.fileExists(atPath: "\(context.root)/\(source)/Views/layout.esw") else {
             throw ValidationError("Browser auth requires an ESW app with Views/layout.esw.")
