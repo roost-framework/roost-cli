@@ -29,6 +29,8 @@ struct GenContext: AsyncParsableCommand {
             else { return }
             return try await GenContext.parse(answers.arguments).run()
         }
+        let lock = try context.lockForEditing()
+        defer { close(lock) }
         let file = try file(name: name, in: context)
         try FileCreator.create(at: file.0, in: context.root, content: file.1)
         RoostUI.noora.success(.alert("Generated \(.primary("\(pluralize(name))Context")) for \(name)."))
