@@ -296,6 +296,7 @@ def main():
     env.update(DB_HOST=env.get("DB_HOST", "localhost"), DB_PORT=env.get("DB_PORT", "5432"),
                DB_USER=env.get("DB_USER", getpass.getuser()), DB_PASSWORD=env.get("DB_PASSWORD", ""),
                DB_NAME="roost_acceptance_" + uuid.uuid4().hex[:16])
+    env["ROOST_TEST_DB_NAME"] = env["DB_NAME"]
     pg_env = dict(env, PGHOST=env["DB_HOST"], PGPORT=env["DB_PORT"], PGUSER=env["DB_USER"], PGPASSWORD=env["DB_PASSWORD"])
     assert env["DB_HOST"] in ("localhost", "127.0.0.1", "::1"), "Acceptance databases must be local"
     server = None
