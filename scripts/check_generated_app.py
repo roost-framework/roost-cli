@@ -149,6 +149,11 @@ def check_http(base):
     invalid, _ = alice.request("/auth/register", form={"email": "invalid", "password": "short", "_csrf_token": token}, status=422)
     assert 'value="invalid"' in invalid and "valid email" in invalid
     alice.register("alice@example.test")
+    visitor = Browser(base)
+    register_token = visitor.csrf("/auth/register")
+    duplicate, _ = visitor.request("/auth/register",
+        form={"email": "Alice@example.test", "password": "swift-roost-password", "_csrf_token": register_token}, status=422)
+    assert "Email is already taken" in duplicate
     token = alice.csrf("/todos/new")
     alice.request("/api/todos", method="POST", value={"title": "Bypass", "done": False}, status=403)
     invalid, _ = alice.request("/todos", form={"title": "", "done": "true", "_csrf_token": token}, status=422)

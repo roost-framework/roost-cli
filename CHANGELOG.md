@@ -1,5 +1,17 @@
 # Changelog
 
+## Unreleased
+
+- Generators that edit the same app wait for one another. Each migration gets
+  its own version and registration in `App.swift`.
+- Generated migrations use the same column names as Spectro for fields such
+  as `oauth2Token` (`oauth2_token`).
+- Generated forms offer “Not set”, “No” and “Yes” for an optional boolean.
+  Editing another field preserves a stored `false`.
+- Generated registration and email changes identify the `users_email_key`
+  constraint. A duplicate address keeps its form error, and failures of other
+  database constraints reach the caller.
+
 ## 3.9.0 — 2026-12-12
 
 Generated apps move to swift-roost 3.6.0, whose live pages share one client, and

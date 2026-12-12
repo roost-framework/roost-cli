@@ -778,30 +778,25 @@ enum AuthTemplates {
                 if email.isEmpty || !email.contains("@") { errors.add(field: "email", "Enter a valid email address") }
                 Self.checkPassword(password, into: &errors)
                 guard errors.isValid else { throw errors }
-                if try await repo.query(User.self).where({ $0.email == email }).first() != nil {
-                    errors.add(field: "email", "Email is already taken")
-                    throw errors
-                }
                 let hash = try Auth.hashPassword(password)
                 let token = Auth.generateToken()
                 do {
                     return try await repo.transaction { transaction in
-                        var user = User()
-                        user.email = email
-                        user.hashedPassword = hash
+                        let user = Self.changingEmail(to: email).putChange(\.hashedPassword, hash)
                         let created = try await transaction.insert(user)
                         try await Self.store(token: token, userId: created.id, in: transaction)
                         return (created, token)
                     }
-                } catch {
-                    // The unique constraint also handles concurrent registrations.
-                    if isUniqueConstraintViolation(error) {
-                        var errors = ValidationErrors()
-                        errors.add(field: "email", "Email is already taken")
-                        throw errors
-                    }
-                    throw error
+                } catch let error as SpectroError {
+                    guard let message = error.fieldErrors?.errors["email"]?.first else { throw error }
+                    errors.add(field: "email", message)
+                    throw errors
                 }
+            }
+
+            private static func changingEmail(to email: String, on user: User? = nil) -> Spectro::Changeset<User> {
+                Spectro::Changeset(data: user).putChange(\.email, email)
+                    .uniqueConstraint(\.email, name: "users_email_key", message: "Email is already taken")
             }
 
             func login(email: String, password: String) async throws -> (User, String)? {
@@ -921,9 +916,8 @@ enum AuthTemplates {
                     parameters: [user.id.toPostgresData()])
                 guard !deleted.isEmpty else { return false }
                 do {
-                    _ = try await repo.update(User.self, id: user.id,
-                                              Changes<User>().setting(\.email, to: email).setting(\.confirmedAt, to: Date()))
-                } catch let error where isUniqueConstraintViolation(error) {
+                    _ = try await repo.update(Self.changingEmail(to: email, on: user).putChange(\.confirmedAt, Date()))
+                } catch let error as SpectroError where error.fieldErrors?.errors["email"] != nil {
                     return false
                 }
                 return true

@@ -45,3 +45,22 @@ func transactionIsolation() async throws {
     }
     await client.shutdown()
 }
+
+@Test("A failing session-token insert rolls registration back and keeps its database error")
+func registrationTokenConflict() async throws {
+    try await withTestDatabase { repo in
+        // Only this test's connection sees the additional token constraint.
+        try await repo.executeRawSQL("CREATE TEMP TABLE user_tokens (LIKE public.user_tokens INCLUDING ALL) ON COMMIT DROP")
+        try await repo.executeRawSQL("CREATE UNIQUE INDEX ON user_tokens (context)")
+        let accounts = AccountsContext(repo: repo)
+        _ = try await accounts.register(email: "first-\(UUID())@example.test", password: "example-password")
+        let secondEmail = "second-\(UUID())@example.test".lowercased()
+        do {
+            _ = try await accounts.register(email: secondEmail, password: "example-password")
+            Issue.record("The second session token should violate the token constraint")
+        } catch {
+            #expect(isUniqueConstraintViolation(error))
+        }
+        #expect(try await accounts.user(email: secondEmail) == nil)
+    }
+}
