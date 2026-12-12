@@ -31,11 +31,7 @@ struct ParsedField {
     /// The database column name in snake_case.
     /// For references without `_id` suffix, appends `_id` (e.g. `post` → `post_id`).
     var columnName: String {
-        let base = toSnakeCase(name)
-        if isReference && !base.hasSuffix("_id") {
-            return base + "_id"
-        }
-        return base
+        toSnakeCase(swiftName)
     }
 
     /// The Swift type string (e.g. "String", "UUID?", "[String]").
@@ -332,9 +328,8 @@ func toCamelCase(_ input: String) -> String {
 
 /// Converts "categoryId" or "category_id" to "category_id".
 func toSnakeCase(_ input: String) -> String {
-    if input.contains("_") { return input }
-    return input
-        .replacing(#/([a-z])([A-Z])/#) { "\($0.output.1)_\($0.output.2)" }
+    toCamelCase(input)
+        .replacing(#/([a-z0-9])([A-Z])/#) { "\($0.output.1)_\($0.output.2)" }
         .lowercased()
 }
 

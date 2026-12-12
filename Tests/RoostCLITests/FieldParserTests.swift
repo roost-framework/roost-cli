@@ -13,6 +13,15 @@ struct FieldParserTests {
         #expect(throws: FieldParserError.self) { try FieldParser.parse(["monitor:reference:cascad"]) }
     }
 
+    @Test("Migration columns match Spectro's spelling of the generated Swift property", arguments: [
+        ("oauth2Token:string", "oauth2_token"), ("oauth2_token:string", "oauth2_token"),
+        ("v2Owner:reference", "v2_owner_id"), ("client_oauth2Token:string", "client_oauth2_token"),
+    ])
+    func column(argument: String, expected: String) throws {
+        let field = try #require(FieldParser.parse([argument]).first)
+        #expect(field.columnName == expected)
+    }
+
     // swift-roost's ControllerMacroTests checks the framework's copy of `pluralize`
     // against this same list, so the names generated code uses are the ones
     // `@Resource` expects.

@@ -172,8 +172,8 @@ def check_http(base):
     assert row["title"] == "Edited" and row["done"] is False
     # Second resource proves namespaced index/new/edit/show templates coexist.
     note_token = alice.csrf("/notes/new")
-    _, note_headers = alice.request("/notes", form={"body": "Second resource", "_csrf_token": note_token}, status=303)
-    alice.request(note_headers["Location"])
+    _, note_headers = alice.request("/notes", form={"body": "Second resource", "oauth2Token": "client-token", "_csrf_token": note_token}, status=303)
+    assert "client-token" in alice.request(note_headers["Location"])[0]
     # A bare @Resource controller with an irregular plural runs on the framework's conventions.
     category_token = alice.csrf("/categories/new")
     alice.request("/categories", form={"name": "", "_csrf_token": category_token}, status=422)
@@ -224,7 +224,7 @@ def prepare(cli, workspace):
     # Both processes edit App.swift and allocate migration versions in the same project.
     with ThreadPoolExecutor(max_workers=2) as pool:
         futures = [pool.submit(run, [cli, "gen", "resource", *fields], cwd=app) for fields in
-                   (["Note", "body:text"], ["Category", "name:string", "--bare"])]
+                   (["Note", "body:text", "oauth2Token:string?"], ["Category", "name:string", "--bare"])]
         for future in futures:
             future.result()
     registry = (app / "Sources/TodoWorkshop/App.swift").read_text()
