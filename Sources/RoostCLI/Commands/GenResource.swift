@@ -129,7 +129,12 @@ struct GenResource: AsyncParsableCommand {
                     .filter { !live || $0.0 != "\(plural)IndexView.swift" }
                     .map { ("\(source)/Views/\(table)/\($0.0)", $0.1) }
                 if live {
+                    let hasAuthSupport = FileManager.default.fileExists(
+                        atPath: "\(context.root)/Tests/\(context.appName)Tests/AuthTestSupport.swift")
                     files += [
+                        ("Tests/\(context.appName)Tests/\(plural)LiveTests.swift",
+                         LiveTemplates.linkTests(appName: context.appName, pluralName: plural,
+                                                 scoped: scope != nil, authSupport: hasAuthSupport)),
                         ("\(source)/Live/\(plural)Live.swift", LiveTemplates.livePage(name: name, pluralName: plural, scopeKey: scope, modelChangesets: modelChangesets)),
                         ("\(source)/Views/\(table)/\(plural)LiveView.swift", LiveTemplates.liveView(name: name, pluralName: plural)),
                         ("\(source)/Views/\(table)/index.live.hesw", LiveTemplates.liveTemplate(name: name, pluralName: plural, fields: parsedFields)),

@@ -469,9 +469,12 @@ enum AuthTemplates {
         /// A browser signed in through the login form.
         func signedIn(_ app: TestApp<\#(appName)>, email: String, password: String) async throws -> TestBrowser<\#(appName)> {
             let browser = app.browser()
-            let csrf = try await csrfToken(in: browser.get("/auth/login"))
+            let page = try await browser.get("/auth/login")
+            #expect(try await app.unroutedLinks(in: page).isEmpty)
+            let csrf = try csrfToken(in: page)
             let login = try await browser.post("/auth/login", form: ["email": email, "password": password, "_csrf_token": csrf])
             #expect(login.status == .seeOther)
+            #expect(try await app.unroutedLinks(in: login).isEmpty)
             return browser
         }
 

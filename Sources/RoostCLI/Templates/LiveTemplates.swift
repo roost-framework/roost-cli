@@ -66,7 +66,12 @@ enum LiveTemplates {
                             next.form = FormValues(values)
                         }
                     } catch let errors as ValidationErrors {
-                        next.form = FormValues(values, errors: errors)
+                        var visible = ValidationErrors()
+                        for (field, messages) in errors.fieldErrors where event.name == "save" || event.isUsed(field) {
+                            for message in messages { visible.add(field: field, message) }
+                        }
+                        for message in errors.modelErrors { visible.add(message) }
+                        next.form = FormValues(values, errors: visible)
                     }
                 case "delete":
                     guard let id = event.value("id").flatMap(UUID.init(uuidString:)) else { throw LiveError.invalidEvent }
@@ -92,6 +97,44 @@ enum LiveTemplates {
         return scopeKey == nil ? route : "scope(\"/\", through: [requireAuth()]) { \(route) }"
     }
 
+    static func linkTests(appName: String, pluralName: String, scoped: Bool, authSupport: Bool) -> String {
+        let path = "/" + toLowerFirst(pluralName)
+        let test: String
+        if scoped && authSupport {
+            test = """
+                try await withTestDatabase { repo in
+                    let app = try await TestApp(\(appName).self, repository: repo)
+                    let email = "links-\\(UUID())@example.test".lowercased()
+                    let user = try await insertUser(email: email, password: "a-password", in: repo)
+                    let browser = try await signedIn(app, email: user.email, password: "a-password")
+                    let page = try await browser.get("\(path)")
+                    #expect(page.status == .ok)
+                    #expect(try await app.unroutedLinks(in: page).isEmpty)
+                    await app.shutdown()
+                }
+            """
+        } else {
+            test = """
+                let app = try await TestApp(\(appName).self)
+                let page = try await app.browser().get("\(path)")
+                #expect(page.status == \(scoped ? ".seeOther" : ".ok"))
+                #expect(try await app.unroutedLinks(in: page).isEmpty)
+                await app.shutdown()
+            """
+        }
+        return """
+        import Foundation
+        import Testing
+        import RoostTest
+        @testable import \(appName)
+
+        @Test("The \(pluralName) page links to registered routes")
+        func \(toLowerFirst(pluralName))LiveLinks() async throws {
+        \(test)
+        }
+        """
+    }
+
     static func liveView(name: String, pluralName: String) -> String {
         """
         import Roost
@@ -114,7 +157,7 @@ enum LiveTemplates {
         return """
         <h1>\(pluralName) <Core.badge>{\(plural).count}</Core.badge></h1>
 
-        <.form action="/\(plural)" method="post" id="new-\(singular)" attributes={["esw-submit": "save", "esw-change": "validate"]}>
+        <.form action="/\(plural)" method="post" id="new-\(singular)" attributes={["esw-submit": "save", "esw-change": "validate", "esw-debounce": "300"]}>
         \(inputs)
             <Core.button type="submit">Create \(name)</Core.button>
         </.form>

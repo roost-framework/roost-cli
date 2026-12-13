@@ -106,11 +106,11 @@ class LivePage:
                 return json.loads(line[5:])
         raise AssertionError("Live stream closed before an update")
 
-    def push(self, name, values, *, sender=None, status=200):
+    def push(self, name, values, *, sender=None, status=200, unused=()):
         """Posts an event to this page, from another user's page and session when `sender` is given."""
         sender = sender or self
         event = {"id": str(uuid.uuid4()), "name": name, "values": {key: [value] for key, value in values.items()},
-                 "baseRevision": self.revision}
+                 "baseRevision": self.revision, "unused": list(unused)}
         body, _ = sender.browser.request(self.event_url, method="POST", value=event, headers={"X-CSRF-Token": sender.csrf}, status=status)
         if status == 200:
             update = json.loads(body)
@@ -139,10 +139,11 @@ def check_live(alice, bob, path, prefix, field):
     """A scoped `roost gen live` index: validation, create, broadcast, ownership, and delete without reloads."""
     page = LivePage(alice, path)
     tab = LivePage(alice, path)
+    assert "be blank" not in page.push("validate", {field: ""}, unused=[field])
     assert "be blank" in page.push("validate", {field: ""})
     # A successful preview never authorizes a different submission.
     assert "be blank" not in page.push("validate", {field: "Preview only"})
-    assert "be blank" in page.push("save", {field: "   "})
+    assert "be blank" in page.push("save", {field: "   "}, unused=[field])
     assert "Live &lt;row&gt;" in page.push("save", {field: "Live <row>"})
     # The context broadcast the write, so the user's other tab updates without a reload.
     assert "Live &lt;row&gt;" in json.dumps(tab.update()["render"]), "The user's other live page didn't update"

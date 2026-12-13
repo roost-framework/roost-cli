@@ -12,6 +12,7 @@ enum ProjectTemplates {
             let app = try await TestApp(\(appName).self, database: .some(nil))
             let response = try await app.get("/")
             #expect(response.status.code == 200)
+            #expect(try await app.unroutedLinks(in: response).isEmpty)
             #expect(response.text.contains("Welcome to \(appName)"))
         }
         """
@@ -294,6 +295,8 @@ enum ProjectTemplates {
 
     static let gitignore = """
     .DS_Store
+    .env
+    .env.local
     .build/
     .swiftpm/
     Package.resolved
