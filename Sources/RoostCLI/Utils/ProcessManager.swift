@@ -6,11 +6,11 @@ final class ProcessManager: @unchecked Sendable {
     private var serverProcess: Process?
     private var tailwindProcess: Process?
 
-    static func binaryPath(product: String, root: String, build: SwiftBuild = SwiftBuild()) throws -> String {
+    static func binaryPath(product: String, root: String) throws -> String {
         let process = Process()
         let output = Pipe()
         process.executableURL = URL(fileURLWithPath: "/usr/bin/env")
-        process.arguments = build.arguments + ["--show-bin-path"]
+        process.arguments = ["swift", "build", "--show-bin-path"]
         process.currentDirectoryURL = URL(fileURLWithPath: root)
         process.standardOutput = output
         process.standardError = FileHandle.standardError

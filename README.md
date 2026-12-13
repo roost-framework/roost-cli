@@ -119,15 +119,6 @@ your code and a count. `--verbose` shows everything `swift build` prints,
 warnings from dependencies included. On a terminal, `roost server` colours the
 app's log by level, and each request line by its status.
 
-For slow incremental builds on Swift 6.4, try `roost server --build-system native`.
-Compare a few saves after the first build. SwiftPM has deprecated this engine,
-so Roost keeps the toolchain's default unless you choose one. Both `roost build`
-and `roost server` accept `--build-system native` or `--build-system swiftbuild`.
-An explicit choice uses its own directory under `.build/`, including a separate
-copy of the dependencies. To reuse the native build for app tests, run
-`swift test --build-system native --scratch-path .build/roost-native`.
-Omit the option to return to the usual build directory.
-
 `roost gen resource` writes a model, a context, a migration, ESW views, and
 controllers: `TodoController` for HTML and `TodoAPIController` for JSON. It
 registers them in `App.swift` as `resources("/todos", TodoController.self)`.

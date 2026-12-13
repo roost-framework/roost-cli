@@ -18,9 +18,6 @@ struct Build: AsyncParsableCommand {
     @Flag(name: .long, help: "Show everything swift build prints, not only the errors and warnings in your code")
     var verbose: Bool = false
 
-    @Option(name: .long, help: "Choose a SwiftPM build system with a separate build directory (native or swiftbuild)")
-    var buildSystem: SwiftBuild.System?
-
     func run() async throws {
         let cwd = ProjectDiscovery.findRoot() ?? FileManager.default.currentDirectoryPath
 
@@ -30,8 +27,6 @@ struct Build: AsyncParsableCommand {
             try await runBuild(cwd: cwd)
         }
     }
-
-    private var builder: SwiftBuild { SwiftBuild(system: buildSystem) }
 
     // MARK: - Standard Build
 
@@ -55,9 +50,9 @@ struct Build: AsyncParsableCommand {
 
         let build: SwiftBuild.Outcome
         if verbose {
-            build = builder.run(in: cwd, verbose: true)
+            build = SwiftBuild.run(in: cwd, verbose: true)
         } else {
-            build = await builder.step(name, in: cwd)
+            build = await SwiftBuild.step(name, in: cwd)
             build.printReport()
         }
         guard build.succeeded else {
@@ -101,7 +96,7 @@ struct Build: AsyncParsableCommand {
             throw ExitCode.failure
         }
 
-        let binaryPath = try ProcessManager.binaryPath(product: appName, root: root, build: builder)
+        let binaryPath = try ProcessManager.binaryPath(product: appName, root: root)
         let processManager = ProcessManager()
 
         // Before the SIGINT handler, so Ctrl+C still stops a slow container start.
@@ -137,9 +132,9 @@ struct Build: AsyncParsableCommand {
         if let tailwind, !Self.compileTailwind(tailwind, in: cwd) {
             build = SwiftBuild.Outcome(succeeded: false)
         } else if verbose {
-            build = builder.run(in: cwd, verbose: true)
+            build = SwiftBuild.run(in: cwd, verbose: true)
         } else {
-            build = await builder.step(appName, in: cwd)
+            build = await SwiftBuild.step(appName, in: cwd)
             build.printReport()
         }
 
@@ -222,7 +217,7 @@ struct Build: AsyncParsableCommand {
         if let tailwindBinary = Self.tailwindBinary(in: cwd), !Self.compileTailwind(tailwindBinary, in: cwd) {
             return SwiftBuild.Outcome(succeeded: false)
         }
-        let build = builder.run(in: cwd, verbose: verbose)
+        let build = SwiftBuild.run(in: cwd, verbose: verbose)
         build.printReport()
         return build
     }

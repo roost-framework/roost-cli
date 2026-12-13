@@ -5,9 +5,6 @@
 New applications use Roost 4.1.0, whose `RoostMigrations` plugin lists their
 migrations from `Migrations/`.
 
-- `roost server` and `roost build` accept `--build-system native` or
-  `--build-system swiftbuild` for comparing incremental builds. Each
-  explicit choice has a separate cache. The default stays with SwiftPM.
 - `roost server` and `roost build --watch` check for edits every 200 ms
   and group saves for 100 ms before rebuilding. Renames during that
   interval now report both paths.
