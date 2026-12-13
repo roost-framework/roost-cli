@@ -103,6 +103,10 @@ struct Build: AsyncParsableCommand {
         let environment = ProcessInfo.processInfo.environment.merging(defaults) { inherited, _ in inherited }
         try DevDatabase.start(root: root, appName: appName, environment: environment)
 
+        let watcher = FileWatcher(
+            paths: [(root as NSString).appendingPathComponent("Sources")],
+            extensions: ["swift", "esw", "hesw", "heex"]
+        )
         let reuse = !verbose && BuildStamp.isCurrent(root: root, product: appName)
         let binaryPath = reuse
             ? BuildStamp.executablePath(root: root, product: appName)
@@ -154,12 +158,7 @@ struct Build: AsyncParsableCommand {
             RoostUI.log("\(Self.failure(build)) Fix it and save: roost rebuilds and starts the server.", .danger)
         }
 
-        let sourcesDir = (cwd as NSString).appendingPathComponent("Sources")
-
-        let watcher = FileWatcher(
-            paths: [sourcesDir],
-            extensions: ["swift", "esw", "hesw", "heex"]
-        ) { changedFiles in
+        watcher.start(afterSuccessfulBuild: build.succeeded) { changedFiles in
             let names = changedFiles.map { $0.replacingOccurrences(of: cwd + "/", with: "") }
             RoostUI.log("\(names.count == 1 ? names[0] : "\(names.count) files") changed. Rebuilding \(appName)...")
             let rebuildStart = CFAbsoluteTimeGetCurrent()
@@ -176,9 +175,8 @@ struct Build: AsyncParsableCommand {
                     "\(Self.failure(rebuild)) The previous server is still running; fix the error and save to retry.",
                     .danger)
             }
+            return rebuild.succeeded
         }
-
-        watcher.start() // Blocks until process exits
     }
 
     /// `Rebuilt Shop with 1 warning [4.2s].`

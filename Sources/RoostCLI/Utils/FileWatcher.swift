@@ -6,24 +6,28 @@ final class FileWatcher {
     private let watchPaths: [String]
     /// File extensions to monitor
     private let extensions: Set<String>
-    /// Callback when changes detected
-    private let onChange: ([String]) -> Void
-
     private var running = true
+    private var previous: [String: Date] = [:]
+    private var contents: [String: Data] = [:]
 
-    init(
-        paths: [String],
-        extensions: Set<String>,
-        onChange: @escaping ([String]) -> Void
-    ) {
+    init(paths: [String], extensions: Set<String>) {
         self.watchPaths = paths
         self.extensions = extensions
-        self.onChange = onChange
+        // Take the snapshot before the initial build so a save during it is noticed too.
+        previous = scanAll()
+        for path in previous.keys {
+            contents[path] = try? Data(contentsOf: URL(fileURLWithPath: path))
+        }
     }
 
-    /// Scan once more after the first edit so a burst of saves triggers one build.
-    func start(wait: (TimeInterval) -> Void = Thread.sleep(forTimeInterval:)) {
-        var previous = scanAll()
+    /// The callback returns whether the build succeeded. After a failure, even a save
+    /// with identical contents retries the build.
+    func start(
+        afterSuccessfulBuild: Bool,
+        wait: (TimeInterval) -> Void = Thread.sleep(forTimeInterval:),
+        onChange: ([String]) -> Bool
+    ) {
+        var succeeded = afterSuccessfulBuild
         while running {
             wait(0.2)
             guard running, scanAll() != previous else { continue }
@@ -31,11 +35,16 @@ final class FileWatcher {
             wait(0.1)
             guard running else { break }
             let current = scanAll()
-            // Include additions, removals and replacements with an older timestamp,
-            // even if they happened during the wait.
-            let changed = Set(previous.keys).union(current.keys).filter { previous[$0] != current[$0] }
+            // Read only files whose timestamps changed. Report additions, removals
+            // and unreadable files even when neither snapshot has their contents.
+            var changed: [String] = []
+            for path in Set(previous.keys).union(current.keys) where previous[path] != current[path] {
+                let old = contents[path]
+                contents[path] = current[path] == nil ? nil : try? Data(contentsOf: URL(fileURLWithPath: path))
+                if !succeeded || old == nil || contents[path] != old { changed.append(path) }
+            }
             previous = current
-            if !changed.isEmpty { onChange(changed.sorted()) }
+            if !changed.isEmpty { succeeded = onChange(changed.sorted()) }
         }
     }
 

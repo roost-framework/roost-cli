@@ -4,7 +4,9 @@
 
 - `roost server` and `roost build --watch` check for edits every 200 ms
   and group saves for 100 ms before rebuilding. Renames during that
-  interval now report both paths.
+  interval now report both paths. Saving identical contents skips the
+  rebuild and restart unless the previous build failed. Saves during the
+  initial build are picked up when it finishes.
 - The development server reuses the app built by a previous roost command
   when its sources and dependencies are unchanged. Local package checkouts
   and `--verbose` still go through SwiftPM on startup.
