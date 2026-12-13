@@ -52,16 +52,25 @@ enum BuildOutput {
     static func report(_ diagnostics: [BuildDiagnostic], root: String, paint: Paint) -> [String] {
         let prefix = root.hasSuffix("/") ? root : root + "/"
         func relative(_ text: String) -> String { text.replacingOccurrences(of: prefix, with: "") }
+        // A shared template basename gets a unique link for Swift's #fileID.
+        // Show the app file that the developer can edit.
+        func source(_ path: String) -> String {
+            if path.contains("/ESWSourceLinks/"),
+               let target = try? FileManager.default.destinationOfSymbolicLink(atPath: path) {
+                return relative(target)
+            }
+            return relative(path)
+        }
         var lines: [String] = []
         for error in diagnostics where error.severity == .error {
             lines.append("\(paint(.danger, "error:")) \(error.message)")
-            lines.append("  \(paint(.muted, relative(error.path) + ":\(error.line):\(error.column)"))")
+            lines.append("  \(paint(.muted, source(error.path) + ":\(error.line):\(error.column)"))")
             lines += error.excerpt.map { "  " + relative($0) }
             lines.append("")
         }
         for warning in warnings(in: diagnostics, root: root) {
             lines.append("\(paint(.warning, "warning:")) \(warning.message)")
-            lines.append("  \(paint(.muted, relative(warning.path) + ":\(warning.line):\(warning.column)"))")
+            lines.append("  \(paint(.muted, source(warning.path) + ":\(warning.line):\(warning.column)"))")
         }
         return lines
     }

@@ -109,6 +109,19 @@ struct BuildOutputTests {
         #expect(BuildOutput.count(found, root: root) == "1 error, 1 warning")
     }
 
+    @Test func reportsTheTemplateInsteadOfItsBuildLink() throws {
+        let manager = FileManager.default
+        let app = manager.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        let links = app.appendingPathComponent(".build/ESWSourceLinks")
+        try manager.createDirectory(at: links, withIntermediateDirectories: true)
+        defer { try? manager.removeItem(at: app) }
+        let link = links.appendingPathComponent("posts+form.esw")
+        try manager.createSymbolicLink(atPath: link.path, withDestinationPath: app.path + "/Views/posts/form.esw")
+        let diagnostics = BuildOutput.diagnostics(in: "\(link.path):7:3: error: unknown input")
+        let report = BuildOutput.report(diagnostics, root: app.path, paint: tagged)
+        #expect(report.contains { $0.contains("Views/posts/form.esw:7:3") })
+    }
+
     @Test func keepsOneCopyOfARepeatedDiagnostic() {
         let diagnostic = """
             \(root)/Sources/App/Home.swift:9:5: error: cannot find 'render' in scope
