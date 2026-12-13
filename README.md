@@ -252,11 +252,25 @@ Roost 3.6.0.
 
 ## Develop
 
+Run `swift test` for the CLI. To exercise the model changesets with the
+sibling repositories, start PostgreSQL locally, put its client tools on your
+path and run the following from the CLI checkout.
+
 ```sh
-swift test
-python3 scripts/check_generated_app.py --framework ../swift-roost
+unset ROOST_ESW_PATH
+python3 scripts/check_generated_app.py --framework ../swift-roost --ecosystem .. --release
 ```
 
-The acceptance script generates an app, builds it, migrates an owned PostgreSQL
-database, runs its tests, and drives it over HTTP. Omit `--framework` to check
-the published framework; see the script's header for every option.
+Use sibling directories named `swift-roost`, `Spectro`, `Nexus` and `esw`
+(lowercase on Linux). `--ecosystem ..` selects the companion checkouts during
+both generation and compilation. `--framework` alone does not set that option.
+To check the published packages independently of local overrides, use
+`python3 scripts/check_generated_app.py --published-framework --release`.
+
+The script creates a database, runs the generated tests in debug and, with
+`--release`, serves the optimized executable with `ROOST_ENV=prod` from a
+separate directory. It checks that invalid edits leave stored values intact,
+that live submission revalidates the input and that a second user cannot edit
+the first user's rows. It also rolls migrations back and reapplies them.
+The script drops its database at the end. Use `--work-dir` with a fresh path
+to keep the generated app and diagnostic logs after success.

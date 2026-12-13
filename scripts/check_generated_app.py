@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
 """Exercise the generated app against an owned PostgreSQL database.
 
-python3 scripts/check_generated_app.py --framework ../swift-roost
-Use --ecosystem .. to also take ESW/Nexus/Spectro from local checkouts.
-Omit both to check the published framework and companion packages.
-Use --published-framework to also clear every ROOST_* override from the environment.
+python3 scripts/check_generated_app.py --framework ../swift-roost --ecosystem .. --release
+Use --ecosystem .. for the sibling ESW/Nexus/Spectro checkouts and model changesets.
+Use --release to serve the optimized executable with ROOST_ENV=prod.
+Use --published-framework alone or with --release to clear local dependency overrides.
 Set ROOST_ESW_PATH to use only local ESW while checking released Spectro/Nexus.
 Requires Swift 6.3+, PostgreSQL client tools on PATH, and a local Postgres server.
 DB_HOST/DB_PORT/DB_USER/DB_PASSWORD configure the local test server. DB_NAME is
@@ -140,12 +140,17 @@ def check_live(alice, bob, path, prefix, field):
     page = LivePage(alice, path)
     tab = LivePage(alice, path)
     assert "be blank" in page.push("validate", {field: ""})
+    # A successful preview never authorizes a different submission.
+    assert "be blank" not in page.push("validate", {field: "Preview only"})
+    assert "be blank" in page.push("save", {field: "   "})
     assert "Live &lt;row&gt;" in page.push("save", {field: "Live <row>"})
     # The context broadcast the write, so the user's other tab updates without a reload.
     assert "Live &lt;row&gt;" in json.dumps(tab.update()["render"]), "The user's other live page didn't update"
     tab.close()
     reloaded, _ = alice.request(path)
-    row_id = re.search(rf'id="{prefix}-([0-9A-Fa-f-]{{36}})"', reloaded)[1]
+    row_ids = re.findall(rf'id="{prefix}-([0-9A-Fa-f-]{{36}})"', reloaded)
+    assert len(row_ids) == 1, "Only the valid submission should have created a row"
+    row_id = row_ids[0]
     check_confirmation(reloaded, f"{prefix}-{row_id}", "Live &lt;row&gt;")
     theirs = LivePage(bob, path)
     assert row_id not in theirs.html, "Another user's live page listed the row"
@@ -187,6 +192,10 @@ def check_http(base):
     assert "Todo created" not in again, "Flash must be consumed once"
     rows = json.loads(alice.request("/api/todos")[0])
     assert len(rows) == 1 and rows[0]["done"] is False
+    invalid_edit, _ = alice.request("/api/todos/" + todo_id, method="PUT", value={"title": "   ", "done": True},
+                                    headers={"X-CSRF-Token": token, "Accept": "application/json"}, status=422)
+    assert json.loads(invalid_edit)["fieldErrors"] == json.loads(invalid_json)["fieldErrors"]
+    assert json.loads(alice.request("/api/todos/" + todo_id)[0]) == rows[0], "A rejected edit changed the row"
     changed = json.loads(alice.request("/api/todos/" + todo_id, method="PUT",
         value={"title": "Updated", "done": True}, headers={"X-CSRF-Token": token}, status=200)[0])
     assert changed["id"].lower() == todo_id.lower() and changed["done"] is True
@@ -281,6 +290,8 @@ def prepare(cli, workspace):
         for context in ("Notes", "Tasks", "Todos"):
             source = (app / f"Sources/TodoWorkshop/Contexts/{context}Context.swift").read_text()
             assert source.count(".save(Self.changeset(") == 2, source
+        live = (app / "Sources/TodoWorkshop/Live/TasksLive.swift").read_text()
+        assert "TasksContext.changeset(changes).requireValid()" in live, live
     assert components.read_text() == customized
     model = app / "Sources/TodoWorkshop/Models/Todo.swift"
     before = model.read_bytes()
