@@ -69,12 +69,14 @@ describe them. On a terminal, with an app on swift-roost 3.0.0 or later,
 through a pipe, or with `--format text` or `--format json`, it prints the app's
 own output.
 
-`roost migrate`, `roost db` and `roost routes` build the app only when
-Package.swift, Package.resolved or a file under `Sources/` changed since roost
-last built it, so a second `roost migrate status` starts at once. With
-`ROOST_ECOSYSTEM_PATH`, `ROOST_FRAMEWORK_PATH` or `ROOST_ESW_PATH` set, or a
+`roost server`, `roost build --watch`, `roost migrate`, `roost db` and
+`roost routes` reuse the executable from the last successful roost build
+when Package.swift, Package.resolved and `Sources/` are unchanged. For example,
+after `roost db setup`, the server can start without another Swift build.
+With `ROOST_ECOSYSTEM_PATH`, `ROOST_FRAMEWORK_PATH` or `ROOST_ESW_PATH` set, or a
 dependency given by `path:`, they build every time, since those sources change
-outside the app. `--build` builds anyway.
+outside the app. To force a build, run `roost build`, start the server with
+`--verbose`, or pass `--build` to migrate, db or routes.
 
 A new app writes its migrations in Swift, with Spectro's migration DSL. They
 live in `Sources/<App>/Migrations/`, one per file named after its ID, as in

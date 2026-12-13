@@ -22,7 +22,9 @@ enum SwiftBuild {
     /// `verbose` leaves the terminal to `swift build`, which then prints everything itself.
     /// `progress` receives the step count, such as `12/340`, as SwiftPM prints it; without
     /// it, a terminal shows the count on a line of its own.
-    static func run(in root: String, verbose: Bool, progress: ((String) -> Void)? = nil) -> Outcome {
+    static func run(
+        _ product: String, in root: String, verbose: Bool, progress: ((String) -> Void)? = nil
+    ) -> Outcome {
         let process = Process()
         process.executableURL = URL(fileURLWithPath: "/usr/bin/env")
         process.arguments = ["swift", "build"]
@@ -32,11 +34,19 @@ enum SwiftBuild {
             process.standardOutput = pipe
             process.standardError = pipe
         }
+        let started = Date()
         do {
             try process.run()
         } catch {
             RoostUI.log("Could not run swift build: \(error.localizedDescription)", .danger)
             return Outcome(succeeded: false)
+        }
+        // Both output modes wait for SwiftPM before returning. Share successful builds
+        // with the next server, migration, database or routes command.
+        defer {
+            if process.terminationStatus == 0 {
+                BuildStamp.record(root: root, product: product, started: started)
+            }
         }
         guard !verbose else {
             process.waitUntilExit()
@@ -81,7 +91,7 @@ enum SwiftBuild {
                 message: "\(doing) \(product)", successMessage: "\(done) \(product)",
                 errorMessage: "\(doing) \(product) failed", showSpinner: true
             ) { update in
-                let outcome = run(in: root, verbose: false, progress: counting ? { update("\(doing) \(product) \($0)") } : nil)
+                let outcome = run(product, in: root, verbose: false, progress: counting ? { update("\(doing) \(product) \($0)") } : nil)
                 if !outcome.succeeded { throw Failed(outcome: outcome) }
                 return outcome
             }

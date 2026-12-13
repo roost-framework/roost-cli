@@ -50,7 +50,7 @@ struct Build: AsyncParsableCommand {
 
         let build: SwiftBuild.Outcome
         if verbose {
-            build = SwiftBuild.run(in: cwd, verbose: true)
+            build = SwiftBuild.run(name, in: cwd, verbose: true)
         } else {
             build = await SwiftBuild.step(name, in: cwd)
             build.printReport()
@@ -96,13 +96,17 @@ struct Build: AsyncParsableCommand {
             throw ExitCode.failure
         }
 
-        let binaryPath = try ProcessManager.binaryPath(product: appName, root: root)
         let processManager = ProcessManager()
 
         // Before the SIGINT handler, so Ctrl+C still stops a slow container start.
         let defaults = try DevelopmentEnvironment.read(root: root)
         let environment = ProcessInfo.processInfo.environment.merging(defaults) { inherited, _ in inherited }
         try DevDatabase.start(root: root, appName: appName, environment: environment)
+
+        let reuse = !verbose && BuildStamp.isCurrent(root: root, product: appName)
+        let binaryPath = reuse
+            ? BuildStamp.executablePath(root: root, product: appName)
+            : try ProcessManager.binaryPath(product: appName, root: root)
 
         let explicitPort = self.port ?? environment["ROOST_PORT"].flatMap(Int.init)
         let port = explicitPort ?? Self.freePort(from: 8080)
@@ -131,8 +135,11 @@ struct Build: AsyncParsableCommand {
         let build: SwiftBuild.Outcome
         if let tailwind, !Self.compileTailwind(tailwind, in: cwd) {
             build = SwiftBuild.Outcome(succeeded: false)
+        } else if reuse {
+            RoostUI.log("Reusing the current build of \(appName).")
+            build = SwiftBuild.Outcome(succeeded: true)
         } else if verbose {
-            build = SwiftBuild.run(in: cwd, verbose: true)
+            build = SwiftBuild.run(appName, in: cwd, verbose: true)
         } else {
             build = await SwiftBuild.step(appName, in: cwd)
             build.printReport()
@@ -157,7 +164,7 @@ struct Build: AsyncParsableCommand {
             RoostUI.log("\(names.count == 1 ? names[0] : "\(names.count) files") changed. Rebuilding \(appName)...")
             let rebuildStart = CFAbsoluteTimeGetCurrent()
 
-            let rebuild = self.runBuildSync(cwd: cwd)
+            let rebuild = self.runBuildSync(appName, cwd: cwd)
             let rebuildDuration = CFAbsoluteTimeGetCurrent() - rebuildStart
 
             if rebuild.succeeded {
@@ -213,11 +220,11 @@ struct Build: AsyncParsableCommand {
 
     /// A rebuild, which shows SwiftPM's step count on a line of its own: the server may write
     /// its log meanwhile, which a spinner would draw over.
-    private func runBuildSync(cwd: String) -> SwiftBuild.Outcome {
+    private func runBuildSync(_ appName: String, cwd: String) -> SwiftBuild.Outcome {
         if let tailwindBinary = Self.tailwindBinary(in: cwd), !Self.compileTailwind(tailwindBinary, in: cwd) {
             return SwiftBuild.Outcome(succeeded: false)
         }
-        let build = SwiftBuild.run(in: cwd, verbose: verbose)
+        let build = SwiftBuild.run(appName, in: cwd, verbose: verbose)
         build.printReport()
         return build
     }

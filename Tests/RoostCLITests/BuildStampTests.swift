@@ -54,6 +54,16 @@ struct BuildStampTests {
         #expect(!BuildStamp.isCurrent(root: root, product: "App", environment: [:]))
     }
 
+    @Test("A save during the build still requires a rebuild at server startup")
+    func savedDuringBuild() throws {
+        let root = try builtApp()
+        defer { try? FileManager.default.removeItem(atPath: root) }
+        let started = Date().addingTimeInterval(-60)
+        try setTime(started.addingTimeInterval(1), of: "Sources/App/App.swift", in: root)
+        BuildStamp.record(root: root, product: "App", started: started, environment: [:])
+        #expect(!BuildStamp.isCurrent(root: root, product: "App", environment: [:]))
+    }
+
     @Test("An executable rebuilt after roost's build, by swift build run by hand, means a build")
     func rebuiltByHand() throws {
         let root = try builtApp()
