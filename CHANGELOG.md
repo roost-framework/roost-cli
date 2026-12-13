@@ -1,6 +1,9 @@
 # Changelog
 
-## Unreleased
+## 3.11.0 — 2026-12-13
+
+New applications use Roost 4.1.0, whose `RoostMigrations` plugin lists their
+migrations from `Migrations/`.
 
 - New apps list their migrations with swift-roost's `RoostMigrations` plugin:
   `var migrations: MigrationRegistry? { .discovered }` in App.swift. The

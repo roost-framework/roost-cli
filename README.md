@@ -10,7 +10,7 @@ You need Swift 6.3 or later on macOS 15+ or Linux.
 
 ```sh
 brew install mint
-mint install roost-framework/roost-cli@3.10.0
+mint install roost-framework/roost-cli@3.11.0
 roost --version
 ```
 
@@ -20,7 +20,7 @@ Without Mint, for example on Linux, build from a checkout and copy
 `.build/release/roost` to a directory on your `PATH`:
 
 ```sh
-git clone --branch 3.10.0 --depth 1 https://github.com/roost-framework/roost-cli.git
+git clone --branch 3.11.0 --depth 1 https://github.com/roost-framework/roost-cli.git
 cd roost-cli
 swift build -c release --product roost
 ```
@@ -261,7 +261,7 @@ Update loads the record before validating and checks ownership again when
 writing. Live validation calls `TodosContext.changeset(changes).requireValid()`.
 Database constraints run on save.
 
-New apps use Roost 4.0.0 and Spectro 4.2. Projects pinned to Roost 3.x
+New apps use Roost 4.1.0 and Spectro 4.2. Projects pinned to Roost 3.x
 keep `validate(_:)`. Before the first build the CLI reads the version from
 the generated `Package.swift`. Generating new files leaves existing contexts
 alone. Review the [Roost upgrade notes](https://github.com/roost-framework/swift-roost/releases/tag/4.0.0)
