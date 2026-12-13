@@ -304,6 +304,10 @@ HTML and live forms share Roost's `<.input>` and `<.textarea>` controls.
 
 ## Develop
 
+Use Swift 6.4 or later for local development. `roost server` and
+`roost build --watch` use SwiftPM's default build system. The CLI and
+generated apps still support Swift 6.3.
+
 Run `swift test` for the CLI. To test a generated app with the published
 packages, start PostgreSQL locally, put its client tools on your
 path and run the following from the CLI checkout.
