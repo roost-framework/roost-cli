@@ -55,6 +55,8 @@ enum FileCreator {
     ///
     /// - Throws: ``UnsavedApp`` when the file can't be written.
     static func update(_ app: ProjectEditor.AppEdit, in root: String) throws {
+        // Nothing to add, as for a migration in an app whose registry is `.discovered`.
+        guard !app.additions.isEmpty else { return }
         let prefix = root.hasSuffix("/") ? root : root + "/"
         let relative = app.path.hasPrefix(prefix) ? String(app.path.dropFirst(prefix.count)) : app.path
         do {

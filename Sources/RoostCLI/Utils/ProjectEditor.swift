@@ -32,6 +32,8 @@ enum ProjectEditor {
         let path = "Sources/\(context.appName)/App.swift"
         let full = (context.root as NSString).appendingPathComponent(path)
         var content = try String(contentsOfFile: full, encoding: .utf8)
+        // The RoostMigrations plugin lists a `.discovered` registry's new files by itself.
+        let migrations = ProjectDiscovery.discoversMigrations(in: content) ? [] : migrations
         let all = [("routes", routes), ("plugs", plugs), ("services", services), ("migrations", migrations)]
         for (kind, additions) in all where !additions.isEmpty {
             let marker = "// roost:\(kind)"

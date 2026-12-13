@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- New apps list their migrations with swift-roost's `RoostMigrations` plugin:
+  `var migrations: MigrationRegistry? { .discovered }` in App.swift. The
+  generators only write the migration's file, named after its ID, and leave
+  App.swift alone. Apps whose registry lists migrations by hand still get
+  theirs added at `// roost:migrations`.
 - `roost setup tailwind` installs Tailwind in an existing ESW project.
 - `roost server` and `roost build --watch` read project defaults from
   `.env.development`. Exported variables take precedence.

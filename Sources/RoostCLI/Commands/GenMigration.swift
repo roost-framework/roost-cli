@@ -8,7 +8,8 @@ struct GenMigration: AsyncParsableCommand {
         abstract: "Generate an empty migration",
         discussion: """
             In an app whose App.swift declares 'var migrations: MigrationRegistry?', writes a Swift
-            migration to Sources/<App>/Migrations/ and adds it to the registry. Otherwise writes an
+            migration to Sources/<App>/Migrations/, named after its ID. A '.discovered' registry
+            lists it by itself; another gets it added at '// roost:migrations'. Otherwise writes an
             SQL file to Sources/Migrations/.
             """
     )

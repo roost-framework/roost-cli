@@ -35,7 +35,7 @@ enum ProjectTemplates {
 
         // ESW plugin requires a direct dependency — SPM does not allow
         // referencing build-tool plugins from transitive dependencies.
-        var eswPlugins = ""
+        var plugins: [String] = []
         if includeESW {
             targetDeps += """
 
@@ -45,14 +45,15 @@ enum ProjectTemplates {
 
                     eswDependency,
             """
-            eswPlugins = """
-                        plugins: [
-                            .plugin(name: "ESWBuildPlugin", package: "esw"),
-                        ]
-            """
+            plugins.append(#".plugin(name: "ESWBuildPlugin", package: "esw"),"#)
+        }
+        // Lists the files in Sources/<App>/Migrations/ as `MigrationRegistry.discovered`.
+        if includeDB {
+            plugins.append(#".plugin(name: "RoostMigrations", package: "swift-roost"),"#)
         }
 
-        let pluginsBlock = eswPlugins.isEmpty ? "" : ",\n\(eswPlugins)"
+        let pluginsBlock = plugins.isEmpty ? "" : ",\n            plugins: [\n"
+            + plugins.map { "                \($0)\n" }.joined() + "            ]"
 
         return """
         // swift-tools-version: 6.3
@@ -105,9 +106,18 @@ enum ProjectTemplates {
 
     // MARK: - App.swift
 
-    /// App.swift's migration registry, which lists the Swift migrations in `Sources/<App>/Migrations/`
-    /// and to which the generators add theirs at the `// roost:migrations` marker. `sqlDirectory`
-    /// adds the SQL files bundled from `Migrations/<sqlDirectory>`, as `roost migrate convert` does.
+    /// App.swift's migrations in a new app: `.discovered`, which swift-roost's RoostMigrations plugin
+    /// fills with every file in `Sources/<App>/Migrations/` and the SQL bundled from `Migrations/SQL`.
+    /// A generator only writes the migration's file.
+    static func discoveredMigrations(indent: String) -> String {
+        "\(indent)/// Every migration in Migrations/, which the RoostMigrations plugin lists.\n"
+            + "\(indent)var migrations: MigrationRegistry? { .discovered }"
+    }
+
+    /// A migration registry that lists the Swift migrations in `Sources/<App>/Migrations/` by hand,
+    /// and to which the generators add theirs at the `// roost:migrations` marker, as `roost new`
+    /// wrote it before ``discoveredMigrations(indent:)``. `sqlDirectory` adds the SQL files bundled
+    /// from `Migrations/<sqlDirectory>`, as `roost migrate convert` does.
     ///
     /// Each line starts with `indent`, and nests by `unit`.
     static func migrationRegistry(indent: String, unit: String = "    ", sqlDirectory: String? = nil) -> String {
@@ -128,7 +138,7 @@ enum ProjectTemplates {
 
                 let database: Database? = Database.postgres(database: "\(dbName)")
 
-            \(migrationRegistry(indent: "    "))
+            \(discoveredMigrations(indent: "    "))
 
             """
             : ""

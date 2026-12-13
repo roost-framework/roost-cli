@@ -68,6 +68,12 @@ enum ProjectDiscovery {
         return content.contains(#/(?m)^\s*(public\s+)?var\s+migrations\s*:\s*MigrationRegistry\?/#)
     }
 
+    /// Whether App.swift's registry is `.discovered`, which swift-roost's RoostMigrations plugin fills
+    /// with the files in `Sources/<App>/Migrations/`: a generator writes the file and nothing else.
+    static func discoversMigrations(in appSource: String) -> Bool {
+        appSource.contains(#/(?m)^\s*(public\s+)?var\s+migrations\s*:\s*MigrationRegistry\?\s*\{\s*(return\s+)?\.discovered\s*\}/#)
+    }
+
     /// Whether the app has migrations, SQL files or a registry, and so a database.
     static func hasMigrations(root: String, appName: String) -> Bool {
         FileManager.default.fileExists(atPath: migrationsDir(root: root))

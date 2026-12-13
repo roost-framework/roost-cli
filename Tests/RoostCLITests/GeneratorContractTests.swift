@@ -25,11 +25,17 @@ struct GeneratorContractTests {
         #expect(try String(contentsOf: root.appendingPathComponent("existing.swift"), encoding: .utf8) == "handwritten")
     }
 
-    /// A generated app in a temporary directory: a new one has a migration registry,
-    /// one created before it (`registry: false`) keeps SQL in Sources/Migrations.
-    private func probeApp(registry: Bool) throws -> ProjectContext {
+    /// A generated app in a temporary directory. Its registry lists migrations by hand at
+    /// `// roost:migrations`, as roost-cli 3.10 wrote it, or is `.discovered` when `discovered`,
+    /// as a new app's is. One created before registries (`registry: false`) keeps SQL in
+    /// Sources/Migrations.
+    private func probeApp(registry: Bool, discovered: Bool = false) throws -> ProjectContext {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString).path
         var app = ProjectTemplates.appSwift(appName: "Probe", includeDB: true)
+        if !discovered {
+            app = app.replacing(
+                ProjectTemplates.discoveredMigrations(indent: "    "), with: ProjectTemplates.migrationRegistry(indent: "    "))
+        }
         if !registry {
             app = app.replacing(#/\n    var migrations: MigrationRegistry\? \{[^}]*\}\n    \}\n/#, with: "")
             try FileCreator.create(at: "Sources/Migrations/.gitkeep", in: root, content: "")
@@ -65,19 +71,27 @@ struct GeneratorContractTests {
         #expect(ProjectEditor.nextMigration(in: context, description: "add_slug", registry: true).id == "4000000001_add_slug")
     }
 
-    @Test("A new app declares a migration registry, and an app without one is told apart")
+    @Test("A new app lists its migrations with the RoostMigrations plugin, and an app without a registry is told apart")
     func registryDetection() throws {
         let app = ProjectTemplates.appSwift(appName: "Probe", includeDB: true)
-        #expect(app.contains("""
-                var migrations: MigrationRegistry? {
-                    MigrationRegistry {
-                        // roost:migrations
-                    }
-                }
+        #expect(app.contains("\n    var migrations: MigrationRegistry? { .discovered }\n"))
+        #expect(ProjectDiscovery.discoversMigrations(in: app))
+        #expect(!ProjectDiscovery.discoversMigrations(in: ProjectTemplates.migrationRegistry(indent: "    ")))
+        #expect(ProjectTemplates.packageSwift(appName: "Probe", includeDB: true, includeESW: true).contains("""
+                        plugins: [
+                            .plugin(name: "ESWBuildPlugin", package: "esw"),
+                            .plugin(name: "RoostMigrations", package: "swift-roost"),
+                        ]
             """))
+        #expect(ProjectTemplates.packageSwift(appName: "Probe", includeDB: true, includeESW: false).contains("""
+                        plugins: [
+                            .plugin(name: "RoostMigrations", package: "swift-roost"),
+                        ]
+            """))
+        #expect(!ProjectTemplates.packageSwift(appName: "Probe", includeDB: false, includeESW: true).contains("RoostMigrations"))
         #expect(!ProjectTemplates.appSwift(appName: "Probe", includeDB: false).contains("migrations"))
-        for registry in [true, false] {
-            let context = try probeApp(registry: registry)
+        for (registry, discovered) in [(true, true), (true, false), (false, false)] {
+            let context = try probeApp(registry: registry, discovered: discovered)
             defer { try? FileManager.default.removeItem(atPath: context.root) }
             #expect(ProjectDiscovery.hasMigrationRegistry(root: context.root, appName: "Probe") == registry)
             #expect(ProjectDiscovery.hasMigrations(root: context.root, appName: "Probe"))
@@ -87,6 +101,24 @@ struct GeneratorContractTests {
         try ProjectTemplates.appSwift(appName: "Probe", includeDB: false)
             .write(toFile: bare.root + "/Sources/Probe/App.swift", atomically: true, encoding: .utf8)
         #expect(!ProjectDiscovery.hasMigrations(root: bare.root, appName: "Probe"))
+    }
+
+    @Test("With a .discovered registry, generators write the migration's file and leave the registry to the plugin")
+    func discoveredRegistry() throws {
+        let context = try probeApp(registry: true, discovered: true)
+        defer { try? FileManager.default.removeItem(atPath: context.root) }
+        let path = (context.root as NSString).appendingPathComponent("Sources/Probe/App.swift")
+        let before = try String(contentsOfFile: path, encoding: .utf8)
+        let resource = try GenResource.parse(["Post", "title:string", "--scope", "user_id"]).plan(in: context)
+        #expect(resource.files.contains { $0.0.hasPrefix("Sources/Probe/Migrations/") && $0.0.hasSuffix("_create_posts.swift") })
+        let app = try ProjectEditor.registeredApp(in: context, routes: resource.registrations, migrations: resource.migrations)
+        #expect(app.additions.map(\.kind) == ["routes"])
+        #expect(!app.content.contains("CreatePosts()"))
+        // A migration alone changes nothing, so App.swift isn't written.
+        let migration = try ProjectEditor.registeredApp(in: context, routes: [], migrations: ["AddSlugToPosts()"])
+        #expect(migration.additions.isEmpty && migration.content == before)
+        try FileCreator.update(migration, in: context.root)
+        #expect(try String(contentsOfFile: path, encoding: .utf8) == before)
     }
 
     @Test("A resource's Swift migration declares the table its SQL migration creates")
@@ -175,6 +207,13 @@ struct GeneratorContractTests {
         if registry {
             let app = try ProjectEditor.registeredApp(in: context, routes: [], migrations: ["CreatePosts()"]).content
             #expect(app.contains("            CreatePosts()\n            // roost:migrations"))
+            // Each file is named after the ID and spells the type, which the RoostMigrations plugin requires.
+            for (files, type) in [(resource.files, "CreatePosts"), (schema.files, "CreateTags")] {
+                let migration = try #require(files.first { $0.0.contains("/Migrations/") })
+                let id = ((migration.0 as NSString).lastPathComponent as NSString).deletingPathExtension
+                #expect(migration.1.contains("static let id = \"\(id)\""))
+                #expect(id.drop { $0 != "_" }.dropFirst().filter { $0 != "_" } == type.lowercased())
+            }
         } else {
             #expect(throws: ProjectEditor.MissingMarker.self) {
                 try ProjectEditor.registeredApp(in: context, routes: [], migrations: ["CreatePosts()"])
@@ -556,9 +595,11 @@ struct GeneratorContractTests {
     func unsavedApp() throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         let context = ProjectContext(root: root.path, appName: "Probe")
+        let listed = ProjectTemplates.appSwift(appName: "Probe", includeDB: true).replacing(
+            ProjectTemplates.discoveredMigrations(indent: "    "), with: ProjectTemplates.migrationRegistry(indent: "    "))
         try FileCreator.create([
             ("Package.swift", ProjectTemplates.packageSwift(appName: "Probe", includeDB: true, includeESW: true)),
-            ("Sources/Probe/App.swift", ProjectTemplates.appSwift(appName: "Probe", includeDB: true)),
+            ("Sources/Probe/App.swift", listed),
         ], in: root.path)
         defer { try? FileManager.default.removeItem(at: root) }
         let app = try ProjectEditor.registeredApp(

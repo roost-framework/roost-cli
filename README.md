@@ -77,11 +77,15 @@ dependency given by `path:`, they build every time, since those sources change
 outside the app. `--build` builds anyway.
 
 A new app writes its migrations in Swift, with Spectro's migration DSL. They
-live in `Sources/<App>/Migrations/`, and App.swift lists them in
-`var migrations: MigrationRegistry?`, which `App migrate` runs.
-`roost gen migration AddSlugToPosts` writes `struct AddSlugToPosts: Migration`
-there with an empty `change` and adds it to the registry; Spectro refuses to
-plan an empty migration, so fill it in before running `roost migrate`. The
+live in `Sources/<App>/Migrations/`, one per file named after its ID, as in
+Rails. swift-roost's `RoostMigrations` plugin lists them, so App.swift only
+declares `var migrations: MigrationRegistry? { .discovered }`, which
+`App migrate` runs. `roost gen migration AddSlugToPosts` writes
+`<epoch seconds>_add_slug_to_posts.swift` there, declaring
+`struct AddSlugToPosts: Migration` with an empty `change`; the next build lists
+it. Spectro refuses to plan an empty migration, so fill it in before running
+`roost migrate`. In an app created by roost 3.10.0 or earlier, whose registry
+lists migrations by hand, the generators add theirs at `// roost:migrations`. The
 generators that create a table write its migration the same way, with
 `CreateTable` and `CreateIndex`. `App migrate plan` prints the SQL of every
 migration without connecting to a database. An app without a registry, such as

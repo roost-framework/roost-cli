@@ -13,9 +13,10 @@ struct MigrationConversionTests {
     private func legacyApp(esw: Bool = true, sql: [String: String] = sql) throws -> String {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString).path
         let app = ProjectTemplates.appSwift(appName: "Probe", includeDB: true, includeESW: esw)
-            .replacing(#/\n    var migrations: MigrationRegistry\? \{[^}]*\}\n    \}\n/#, with: "")
+            .replacing("\n" + ProjectTemplates.discoveredMigrations(indent: "    ") + "\n", with: "")
+        // Without the RoostMigrations plugin, which only apps with a registry use.
         try FileCreator.create([
-            ("Package.swift", ProjectTemplates.packageSwift(appName: "Probe", includeDB: true, includeESW: esw)),
+            ("Package.swift", ProjectTemplates.packageSwift(appName: "Probe", includeDB: false, includeESW: esw)),
             ("Sources/Probe/App.swift", app),
             ("Sources/Migrations/.gitkeep", ""),
         ] + sql.map { ("Sources/Migrations/\($0.key)", $0.value) }, in: root)

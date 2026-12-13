@@ -275,9 +275,13 @@ def prepare(cli, workspace):
                    (["Note", "body:text", "oauth2Token:string?"], ["Category", "name:string", "--bare"])]
         for future in futures:
             future.result()
+    # The RoostMigrations plugin lists the migration files, so App.swift keeps `.discovered` and nothing else.
     registry = (app / "Sources/TodoWorkshop/App.swift").read_text()
-    assert "CreateNotes()" in registry and "CreateCategories()" in registry
-    versions = [path.name.split("_")[0] for path in (app / "Sources/TodoWorkshop/Migrations").glob("*.swift")]
+    assert "var migrations: MigrationRegistry? { .discovered }" in registry and "CreateNotes()" not in registry
+    migrations = [path.name for path in (app / "Sources/TodoWorkshop/Migrations").glob("*.swift")]
+    assert any(name.endswith("_create_notes.swift") for name in migrations)
+    assert any(name.endswith("_create_categories.swift") for name in migrations)
+    versions = [name.split("_")[0] for name in migrations]
     assert len(versions) == len(set(versions))
     run([cli, "gen", "live", "Task", "title:string", "--scope", "user_id"], cwd=app)
     # A field of every type, a date, data and an array first, where the list and the live page show them.
