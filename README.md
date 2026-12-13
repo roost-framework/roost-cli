@@ -10,7 +10,7 @@ You need Swift 6.3 or later on macOS 15+ or Linux.
 
 ```sh
 brew install mint
-mint install roost-framework/roost-cli@3.9.0
+mint install roost-framework/roost-cli@3.10.0
 roost --version
 ```
 
@@ -20,7 +20,7 @@ Without Mint, for example on Linux, build from a checkout and copy
 `.build/release/roost` to a directory on your `PATH`:
 
 ```sh
-git clone --branch 3.9.0 --depth 1 https://github.com/roost-framework/roost-cli.git
+git clone --branch 3.10.0 --depth 1 https://github.com/roost-framework/roost-cli.git
 cd roost-cli
 swift build -c release --product roost
 ```
@@ -209,10 +209,11 @@ Update loads the record before validating and checks ownership again when
 writing. Live validation calls `TodosContext.changeset(changes).requireValid()`.
 Database constraints run on save.
 
-This workflow is available in the sibling checkouts with `ROOST_ECOSYSTEM_PATH`
-set to their parent when generating and building. A project pinned to Roost 3.6
-or earlier keeps `validate(_:)`. Generating new files leaves existing contexts
-alone.
+New apps use Roost 4.0.0 and Spectro 4.2. Projects pinned to Roost 3.x
+keep `validate(_:)`. Before the first build the CLI reads the version from
+the generated `Package.swift`. Generating new files leaves existing contexts
+alone. Review the [Roost upgrade notes](https://github.com/roost-framework/swift-roost/releases/tag/4.0.0)
+before changing the framework's major version.
 
 ## App components
 
@@ -247,25 +248,22 @@ token and method override when the page renders through `conn.render`.
 ```
 
 HTML and live forms share Roost's `<.input>` and `<.textarea>` controls.
-`Core.optionalBoolean` keeps the empty, false and true choices distinct on
-Roost 3.6.0.
+`Core.optionalBoolean` keeps the empty, false and true choices distinct.
 
 ## Develop
 
-Run `swift test` for the CLI. To exercise the model changesets with the
-sibling repositories, start PostgreSQL locally, put its client tools on your
+Run `swift test` for the CLI. To test a generated app with the published
+packages, start PostgreSQL locally, put its client tools on your
 path and run the following from the CLI checkout.
 
 ```sh
-unset ROOST_ESW_PATH
-python3 scripts/check_generated_app.py --framework ../swift-roost --ecosystem .. --release
+python3 scripts/check_generated_app.py --published-framework --release
 ```
 
-Use sibling directories named `swift-roost`, `Spectro`, `Nexus` and `esw`
+To test local sources, replace `--published-framework` with
+`--framework ../swift-roost --ecosystem ..`. Use sibling directories named `swift-roost`, `Spectro`, `Nexus` and `esw`
 (lowercase on Linux). `--ecosystem ..` selects the companion checkouts during
 both generation and compilation. `--framework` alone does not set that option.
-To check the published packages independently of local overrides, use
-`python3 scripts/check_generated_app.py --published-framework --release`.
 
 The script creates a database, runs the generated tests in debug and, with
 `--release`, serves the optimized executable with `ROOST_ENV=prod` from a

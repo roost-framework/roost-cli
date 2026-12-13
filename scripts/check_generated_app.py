@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Exercise the generated app against an owned PostgreSQL database.
 
-python3 scripts/check_generated_app.py --framework ../swift-roost --ecosystem .. --release
-Use --ecosystem .. for the sibling ESW/Nexus/Spectro checkouts and model changesets.
+python3 scripts/check_generated_app.py --published-framework --release
+Use --framework ../swift-roost --ecosystem .. to test the sibling checkouts.
 Use --release to serve the optimized executable with ROOST_ENV=prod.
 Use --published-framework alone or with --release to clear local dependency overrides.
 Set ROOST_ESW_PATH to use only local ESW while checking released Spectro/Nexus.
@@ -286,12 +286,11 @@ def prepare(cli, workspace):
                   "scores:double[]", "sessions:date[]", "category:reference?"]
     run([cli, "gen", "resource", "Event", *every_type], cwd=app)
     run([cli, "gen", "live", "Meetup", *every_type], cwd=app)
-    if os.environ.get("ROOST_ECOSYSTEM_PATH"):
-        for context in ("Notes", "Tasks", "Todos"):
-            source = (app / f"Sources/TodoWorkshop/Contexts/{context}Context.swift").read_text()
-            assert source.count(".save(Self.changeset(") == 2, source
-        live = (app / "Sources/TodoWorkshop/Live/TasksLive.swift").read_text()
-        assert "TasksContext.changeset(changes).requireValid()" in live, live
+    for context in ("Notes", "Tasks", "Todos"):
+        source = (app / f"Sources/TodoWorkshop/Contexts/{context}Context.swift").read_text()
+        assert source.count(".save(Self.changeset(") == 2, source
+    live = (app / "Sources/TodoWorkshop/Live/TasksLive.swift").read_text()
+    assert "TasksContext.changeset(changes).requireValid()" in live, live
     assert components.read_text() == customized
     model = app / "Sources/TodoWorkshop/Models/Todo.swift"
     before = model.read_bytes()
@@ -332,16 +331,16 @@ def main():
     if options.prepare_only:
         return
     build = run(["swift", "build"], cwd=app, log=workspace / "app-build.log")
-    if os.environ.get("ROOST_ESW_PATH") or os.environ.get("ROOST_ECOSYSTEM_PATH"):
-        assert not any("#fileID" in line and "warning:" in line for line in build.splitlines()), \
-            "Repeated template names caused Swift #fileID warnings. See app-build.log."
+    assert not any("#fileID" in line and "warning:" in line for line in build.splitlines()), \
+        "Repeated template names caused Swift #fileID warnings. See app-build.log."
     unrenderable = [line for line in build.splitlines() if "must conform to ESWRenderable" in line]
     assert not unrenderable, "A generated template outputs a value ESW doesn't render:\n" + "\n".join(unrenderable)
     pins = {pin["identity"]: pin["state"] for pin in json.loads((app / "Package.resolved").read_text())["pins"]}
     if options.published_framework:
-        framework = pins["swift-roost"]
-        assert "version" in framework, f"Expected a released Roost, resolved {framework}"
-        print(f"Published Roost {framework['version']} resolved at {framework['revision']}.", flush=True)
+        for package in ("swift-roost", "spectro", "nexus", "esw"):
+            state = pins[package]
+            assert "version" in state, f"Expected a released {package}, resolved {state}"
+            print(f"Published {package} {state['version']} resolved at {state['revision']}.", flush=True)
     print("Generated SwiftPM app compiled.", flush=True)
     env = dict(os.environ)
     # A connection URL takes precedence over the local scratch database's name and host.

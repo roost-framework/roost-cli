@@ -73,7 +73,7 @@ enum ProjectTemplates {
             ?? ecosystem.map { "\\($0)/esw" }
         let eswDependency: Package.Dependency = eswPath.map {
             .package(name: "esw", path: $0)
-        } ?? .package(url: "https://github.com/roost-framework/ESW.git", from: "1.14.0")
+        } ?? .package(url: "https://github.com/roost-framework/ESW.git", from: "1.16.0")
 
         let package = Package(
             name: "\(appName)",

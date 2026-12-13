@@ -294,6 +294,18 @@ struct GeneratorContractTests {
         }
     }
 
+    @Test("Before the first resolve the generated manifest determines the changeset API")
+    func unresolvedChangesets() throws {
+        let context = try probeApp(registry: true)
+        defer { try? FileManager.default.removeItem(atPath: context.root) }
+        #expect(ProjectDiscovery.usesModelChangesets(root: context.root, environment: [:]))
+        let manifest = URL(fileURLWithPath: context.root).appendingPathComponent("Package.swift")
+        let contents = try String(contentsOf: manifest, encoding: .utf8)
+        try contents.replacingOccurrences(of: RoostCLI.frameworkVersion, with: "3.6.0")
+            .write(to: manifest, atomically: true, encoding: .utf8)
+        #expect(!ProjectDiscovery.usesModelChangesets(root: context.root, environment: [:]))
+    }
+
     @Test("Old apps keep their existing API while the ecosystem checkout uses model changesets")
     func compatibleChangesets() throws {
         let context = try probeApp(registry: true)
@@ -312,7 +324,7 @@ struct GeneratorContractTests {
         let auth = AuthTemplates.authHelper(modelChangesets: false)
         #expect(auth.contains("transaction.insert(user)"))
         #expect(!auth.contains("ModelChangeset"))
-        try #"{"pins":[{"identity":"swift-roost","state":{"version":"3.7.0"}}]}"#
+        try #"{"pins":[{"identity":"swift-roost","state":{"version":"4.0.0"}}]}"#
             .write(to: pin, atomically: true, encoding: .utf8)
         #expect(ProjectDiscovery.usesModelChangesets(root: context.root, environment: [:]))
         let page = LiveTemplates.livePage(name: "Todo", pluralName: "Todos", scopeKey: "user_id", modelChangesets: false)
@@ -563,7 +575,7 @@ struct GeneratorContractTests {
         let manifest = ProjectTemplates.packageSwift(appName: "Probe", includeDB: true, includeESW: true)
         #expect(manifest.contains(#"swift-roost", from: "\#(RoostCLI.frameworkVersion)")"#))
         #expect(!manifest.contains("RichTerminal"))
-        #expect(manifest.contains(#"ESW.git", from: "1.14.0")"#))
+        #expect(manifest.contains(#"ESW.git", from: "1.16.0")"#))
     }
 
     @Test("Generated apps support the macOS release swift-roost requires")

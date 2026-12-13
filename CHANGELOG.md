@@ -2,10 +2,14 @@
 
 ## Unreleased
 
+## 3.10.0 — 2026-12-13
+
+New applications use Roost 4.0.0 with Nexus 3, Spectro 4.2 and ESW 1.16.
+
 - Resource and context generators share one model changeset across create,
   update and live validation. Generated email writes use the same `save` path.
-  Available with the sibling checkouts. Roost 3.6 projects retain compatible
-  templates.
+  Projects pinned to Roost 3.x retain compatible templates. Before the first
+  build, the CLI checks the version in the generated `Package.swift`.
 - ESW apps get editable `Core` components for both HTML and live pages.
   Auth and resource generators reuse them, including a native confirmation
   dialog before deletion. The opener requires HTML `commandfor` support.

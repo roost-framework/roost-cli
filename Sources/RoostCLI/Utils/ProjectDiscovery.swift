@@ -74,14 +74,20 @@ enum ProjectDiscovery {
             || hasMigrationRegistry(root: root, appName: appName)
     }
 
-    /// A sibling checkout has the new API before it is released. For published projects
-    /// respect their actual pin, including a project that hasn't updated with the CLI.
+    /// Follow the project's Roost version even when the CLI has been upgraded.
+    /// Before the first resolve, use the lower bound in a generated manifest.
     static func usesModelChangesets(
         root: String, environment: [String: String] = ProcessInfo.processInfo.environment
     ) -> Bool {
-        if environment["ROOST_ECOSYSTEM_PATH"] != nil { return true }
-        let version = resolvedFrameworkVersion(root: root, environment: environment) ?? RoostCLI.frameworkVersion
-        return !isVersion(version, olderThan: "3.7.0")
+        if environment["ROOST_ECOSYSTEM_PATH"] != nil || environment["ROOST_FRAMEWORK_PATH"] != nil { return true }
+        if let version = resolvedFrameworkVersion(root: root, environment: environment) {
+            return !isVersion(version, olderThan: "4.0.0")
+        }
+        let path = (root as NSString).appendingPathComponent("Package.swift")
+        let generated = #/roost-framework\/swift-roost(?:\.git)?"\s*,\s*from:\s*"([\d.]+)"/#
+        guard let manifest = try? String(contentsOfFile: path, encoding: .utf8),
+              let match = manifest.firstMatch(of: generated) else { return true }
+        return !isVersion(String(match.output.1), olderThan: "4.0.0")
     }
 
     /// Where the app's swift-roost comes from: the checkout the generated Package.swift's
