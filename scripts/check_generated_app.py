@@ -36,7 +36,8 @@ UNKNOWN_RESET_TOKEN = "unknown-reset-token-" + uuid.uuid4().hex
 
 
 def run(args, *, cwd=ROOT, env=None, log=None, succeeds=True):
-    result = subprocess.run([str(a) for a in args], cwd=cwd, env=env, text=True,
+    # Interleaved Swift Testing output can split a UTF-8 glyph in the combined log.
+    result = subprocess.run([str(a) for a in args], cwd=cwd, env=env, encoding="utf-8", errors="replace",
                             stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
     if log:
         Path(log).write_text(result.stdout)
