@@ -519,11 +519,11 @@ enum GeneratorTemplates {
         let bodyCells = fields.prefix(3).map { "<td><%= \($0.displayValue(of: lowerName)) %></td>" }.joined(separator: "\n            ")
 
         return """
-        <h1>\(name) List</h1>
+        <h1>\(name) List <Core.badge><%= \(lowerPlural).count %></Core.badge></h1>
 
         <p><a href="/\(lowerPlural)/new">New \(name)</a></p>
 
-        <table>
+        <Core.table>
             <thead>
                 <tr>
                 \(headerCells)
@@ -541,7 +541,7 @@ enum GeneratorTemplates {
                 </tr>
             <% } %>
             </tbody>
-        </table>
+        </Core.table>
         """
     }
 
@@ -551,25 +551,31 @@ enum GeneratorTemplates {
         let lowerName = toLowerFirst(name)
         let lowerPlural = pluralize(String(lowerName))
 
+        let title = fields.first?.displayValue(of: lowerName) ?? "\(lowerName).id"
         let fieldLines = fields.filter { $0.isFormField }.map { field in
             "<p><strong>\(field.swiftName):</strong> <%= \(field.displayValue(of: lowerName)) %></p>"
-        }.joined(separator: "\n")
+        }.joined(separator: "\n    ")
 
         return """
-        <h1><%= \(fields.first?.displayValue(of: lowerName) ?? "\(lowerName).id") %></h1>
+        <h1><%= \(title) %></h1>
 
-        <p><small>Created: <%= \(lowerName).createdAt.formatted(date: .abbreviated, time: .shortened) %></small></p>
+        <Core.card>
+            <p><small>Created: <%= \(lowerName).createdAt.formatted(date: .abbreviated, time: .shortened) %></small></p>
 
-        \(fieldLines)
+            \(fieldLines)
+        </Core.card>
 
         <p>
             <a href="/\(lowerPlural)">Back</a>
             <a href="/\(lowerPlural)/<%= \(lowerName).id %>/edit">Edit</a>
         </p>
 
-        <.form action={"/\(lowerPlural)/\\(\(lowerName).id)"} method="delete">
-            <button type="submit">Delete</button>
-        </.form>
+        <Core.confirmation id={"confirm-delete-\(lowerName)-\\(\(lowerName).id)"} label="Delete" title="Delete \(name)?">
+            <p><%= \(title) %></p>
+            <.form action={"/\(lowerPlural)/\\(\(lowerName).id)"} method="delete">
+                <Core.button type="submit">Delete</Core.button>
+            </.form>
+        </Core.confirmation>
         """
     }
 
@@ -578,16 +584,12 @@ enum GeneratorTemplates {
     /// The fields of the form `new.esw` and `edit.esw` share, through the
     /// `\(name)Form` component.
     static func formTemplate(name: String, fields: [ParsedField]) -> String {
-        let fieldInputs = fields.filter { $0.isFormField }.map { field in
-            buildFormInput(for: field)
-        }.joined(separator: "\n\n")
-
+        let fieldInputs = fields.filter { $0.isFormField }.map { "    " + formInput(for: $0) }.joined(separator: "\n")
         return """
         <.form action={action} method={method}>
-
+            <% let form = FormValues(values, errors: errors) %>
         \(fieldInputs)
-
-            <button type="submit"><%= submit %></button>
+            <Core.button type="submit"><%= submit %></Core.button>
         </.form>
         """
     }
@@ -672,41 +674,20 @@ enum GeneratorTemplates {
         return "\(timestamp)_\(sanitized).sql"
     }
 
-    // MARK: - Private Helpers
-
-    /// Generates an HTML form input that shows `values[name]` and `errors[name]`.
-    private static func buildFormInput(for field: ParsedField) -> String {
-        let key = field.swiftName
-        let value = "<%= values[\"\(key)\"] ?? \"\" %>"
-        let control: String
-        if field.type == .bool && field.isOptional && !field.isArray {
-            control = """
-            <select name="\(key)">
-                <option value="">Not set</option>
-                <option value="false" <%= values["\(key)"] == "false" ? "selected" : "" %>>No</option>
-                <option value="true" <%= values["\(key)"] == "true" ? "selected" : "" %>>Yes</option>
-            </select>
-            """
-        } else if field.type == .bool && !field.isArray {
-            control = "<input type=\"checkbox\" name=\"\(key)\" value=\"true\" <%= [\"true\", \"on\", \"1\"].contains(values[\"\(key)\"] ?? \"\") ? \"checked\" : \"\" %>>"
-        } else if field.isTextarea || field.isArray {
-            control = "<textarea name=\"\(key)\">\(value)</textarea>"
-        } else {
-            let type = [.date, .data].contains(field.type) ? "text" : field.htmlInputType
-            let step = field.type == .double ? " step=\"any\"" : ""
-            control = "<input type=\"\(type)\" name=\"\(key)\" value=\"\(value)\"\(step)>"
+    /// A Roost form component for one field, named like the input struct's property.
+    static func formInput(for field: ParsedField) -> String {
+        let attributes = "field={form[\"\(field.swiftName)\"]} label=\"\(field.displayName)\""
+        if field.isTextarea || field.isArray { return "<.textarea \(attributes) />" }
+        if field.type == .bool && field.isOptional {
+            return "<Core.optionalBoolean \(attributes) />"
         }
-        return """
-            <label>
-                \(field.displayName)
-                \(control)
-                <% for error in errors["\(key)"] { %>
-                <small role="alert"><%= error %></small>
-                <% } %>
-            </label>
-        """
+        switch field.type {
+        case .bool: return "<.input \(attributes) type=\"checkbox\" />"
+        case .int: return "<.input \(attributes) type=\"number\" />"
+        case .double: return "<.input \(attributes) type=\"number\" attributes={[\"step\": \"any\"]} />"
+        default: return "<.input \(attributes) />"
+        }
     }
-
 }
 
 // MARK: - DateFormatter Extension

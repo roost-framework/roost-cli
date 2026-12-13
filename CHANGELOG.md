@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- ESW apps get editable `Core` components for both HTML and live pages.
+  Auth and resource generators reuse them, including a native confirmation
+  dialog before deletion. The opener requires HTML `commandfor` support.
+  Existing component files are preserved.
+- `roost build` shows the original template path for ESW diagnostics that
+  use a build link to distinguish templates with the same filename.
+
 - Generators that edit the same app wait for one another. Each migration gets
   its own version and registration in `App.swift`.
 - Generated migrations use the same column names as Spectro for fields such

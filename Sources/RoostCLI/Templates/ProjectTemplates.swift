@@ -241,19 +241,44 @@ enum ProjectTemplates {
             \(cssLinks.isEmpty ? "" : cssLinks.trimmingCharacters(in: .newlines))
         </head>
         <body>
-            \(cssMode == .pico ? #"<main class="container">"# : "")
-            <% if let message = conn.flash.info { %>
-            <p role="status"><%= message %></p>
-            <% } %>
-            <% if let message = conn.flash.error { %>
-            <p role="alert"><%= message %></p>
-            <% } %>
-            <%== content %>
-            \(cssMode == .pico ? "</main>" : "")
+            \(cssMode == .pico ? #"<main class="container">"# : "<main>")
+                <% if let message = conn.flash.info { %>
+                <Core.flash message={message} />
+                <% } %>
+                <% if let message = conn.flash.error { %>
+                <Core.flash message={message} error={true} />
+                <% } %>
+                <%== content %>
+            </main>
         </body>
         </html>
         """
     }
+
+    // MARK: - Pico CSS
+
+    static let picoAppCSS = """
+    dialog > article > header {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 1rem;
+    }
+
+    dialog button[command="close"] {
+        margin: 0;
+        padding: .5rem .75rem;
+        border-color: currentColor;
+        background: transparent;
+        color: var(--pico-secondary);
+    }
+
+    dialog > article > form:last-child,
+    dialog > article > form > button:last-child {
+        margin-bottom: 0;
+    }
+
+    """
 
     // MARK: - Tailwind input CSS
 

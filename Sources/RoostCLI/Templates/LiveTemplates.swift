@@ -107,20 +107,21 @@ enum LiveTemplates {
     static func liveTemplate(name: String, pluralName: String, fields: [ParsedField]) -> String {
         let singular = toLowerFirst(name)
         let plural = toLowerFirst(pluralName)
-        let inputs = fields.map { "    " + input(for: $0) }.joined(separator: "\n")
+        let inputs = fields.map { "    " + GeneratorTemplates.formInput(for: $0) }.joined(separator: "\n")
+        let title = fields.first?.displayValue(of: singular) ?? "\(singular).id"
         let headers = fields.prefix(3).map { "<th>\($0.swiftName)</th>" }.joined(separator: "\n            ")
         let cells = fields.prefix(3).map { "<td>{\($0.displayValue(of: singular))}</td>" }.joined(separator: "\n            ")
         return """
-        <h1>\(pluralName)</h1>
+        <h1>\(pluralName) <Core.badge>{\(plural).count}</Core.badge></h1>
 
         <.form action="/\(plural)" method="post" id="new-\(singular)" attributes={["esw-submit": "save", "esw-change": "validate"]}>
         \(inputs)
-            <button type="submit">Create \(name)</button>
+            <Core.button type="submit">Create \(name)</Core.button>
         </.form>
 
         <p :if={\(plural).isEmpty}>No \(plural) yet.</p>
 
-        <table :if={!\(plural).isEmpty}>
+        <Core.table :if={!\(plural).isEmpty}>
             <thead>
                 <tr>
                     \(headers)
@@ -133,39 +134,17 @@ enum LiveTemplates {
                     <td>
                         <a href={"/\(plural)/\\(\(singular).id)"}>View</a>
                         <a href={"/\(plural)/\\(\(singular).id)/edit"}>Edit</a>
-                        <.form action={"/\(plural)/\\(\(singular).id)"} method="delete" id={"delete-\(singular)-\\(\(singular).id)"} attributes={["esw-submit": "delete"]}>
-                            <input type="hidden" name="id" value={\(singular).id}>
-                            <button type="submit">Delete</button>
-                        </.form>
+                        <Core.confirmation id={"confirm-delete-\(singular)-\\(\(singular).id)"} label="Delete" title="Delete \(name)?">
+                            <p>{\(title)}</p>
+                            <.form action={"/\(plural)/\\(\(singular).id)"} method="delete" id={"delete-\(singular)-\\(\(singular).id)"} attributes={["esw-submit": "delete"]}>
+                                <input type="hidden" name="id" value={\(singular).id}>
+                                <Core.button type="submit">Delete</Core.button>
+                            </.form>
+                        </Core.confirmation>
                     </td>
                 </tr>
             </tbody>
-        </table>
+        </Core.table>
         """
-    }
-
-    /// A Roost form component for one field, named like the input struct's property.
-    private static func input(for field: ParsedField) -> String {
-        let attributes = "field={form[\"\(field.swiftName)\"]} label=\"\(field.displayName)\""
-        if field.isTextarea || field.isArray { return "<.textarea \(attributes) />" }
-        if field.type == .bool && field.isOptional {
-            let key = field.swiftName
-            return """
-            <label>\(field.displayName)
-                <select name="\(key)">
-                    <option value="">Not set</option>
-                    <option value="false" selected={form["\(key)"].value == "false"}>No</option>
-                    <option value="true" selected={form["\(key)"].value == "true"}>Yes</option>
-                </select>
-                <small :for={error in form["\(key)"].errors} :key={error} role="alert">{error}</small>
-            </label>
-            """
-        }
-        switch field.type {
-        case .bool: return "<.input \(attributes) type=\"checkbox\" />"
-        case .int: return "<.input \(attributes) type=\"number\" />"
-        case .double: return "<.input \(attributes) type=\"number\" attributes={[\"step\": \"any\"]} />"
-        default: return "<.input \(attributes) />"
-        }
     }
 }

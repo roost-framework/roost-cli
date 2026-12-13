@@ -298,41 +298,31 @@ enum AuthTemplates {
 
     static func resetRequestTemplate() -> String {
         return """
-        <main class="container">
-            <article>
-                <h1>Reset password</h1>
-                <p>Enter your email and we'll send you a link to choose a new password.</p>
-                <.form action="/auth/reset" method="post">
-                    <label>
-                        Email
-                        <input type="email" name="email" required>
-                    </label>
-                    <button type="submit">Send reset link</button>
-                </.form>
-                <p><a href="/auth/login">Log in</a></p>
-            </article>
-        </main>
+        <Core.card>
+            <h1>Reset password</h1>
+            <p>Enter your email and we'll send you a link to choose a new password.</p>
+            <.form action="/auth/reset" method="post">
+                <.input field={FormInput(name: "email", type: "email", required: true)} label="Email" />
+                <Core.button type="submit">Send reset link</Core.button>
+            </.form>
+            <p><a href="/auth/login">Log in</a></p>
+        </Core.card>
         """
     }
 
     static func resetPasswordTemplate() -> String {
         return """
-        <main class="container">
-            <article>
-                <h1>Choose a new password</h1>
-                <% if let error { %>
-                <p role="alert" class="error"><%= error %></p>
-                <% } %>
-                <.form action="/auth/reset/password" method="put">
-                    <input type="hidden" name="token" value="<%= token %>">
-                    <label>
-                        New password
-                        <input type="password" name="password" required minlength="8">
-                    </label>
-                    <button type="submit">Change password</button>
-                </.form>
-            </article>
-        </main>
+        <Core.card>
+            <h1>Choose a new password</h1>
+            <% if let error { %>
+            <Core.flash message={error} error={true} />
+            <% } %>
+            <.form action="/auth/reset/password" method="put">
+                <input type="hidden" name="token" value="<%= token %>">
+                <.input field={FormInput(name: "password", type: "password", required: true, minLength: 8)} label="New password" />
+                <Core.button type="submit">Change password</Core.button>
+            </.form>
+        </Core.card>
         """
     }
 
@@ -1069,34 +1059,27 @@ enum AuthTemplates {
 
     static func confirmTemplate() -> String {
         """
-        <main class="container">
-            <article>
-                <h1>Confirm your account</h1>
-                <.form action="/auth/confirm" method="post">
-                    <input type="hidden" name="token" value="<%= token %>">
-                    <button type="submit">Confirm my account</button>
-                </.form>
-            </article>
-        </main>
+        <Core.card>
+            <h1>Confirm your account</h1>
+            <.form action="/auth/confirm" method="post">
+                <input type="hidden" name="token" value="<%= token %>">
+                <Core.button type="submit">Confirm my account</Core.button>
+            </.form>
+        </Core.card>
         """
     }
 
     static func confirmRequestTemplate() -> String {
         """
-        <main class="container">
-            <article>
-                <h1>Resend confirmation</h1>
-                <p>Enter your email and we'll send you another link to confirm your account.</p>
-                <.form action="/auth/confirm/new" method="post">
-                    <label>
-                        Email
-                        <input type="email" name="email" required>
-                    </label>
-                    <button type="submit">Send confirmation link</button>
-                </.form>
-                <p><a href="/auth/login">Log in</a></p>
-            </article>
-        </main>
+        <Core.card>
+            <h1>Resend confirmation</h1>
+            <p>Enter your email and we'll send you another link to confirm your account.</p>
+            <.form action="/auth/confirm/new" method="post">
+                <.input field={FormInput(name: "email", type: "email", required: true)} label="Email" />
+                <Core.button type="submit">Send confirmation link</Core.button>
+            </.form>
+            <p><a href="/auth/login">Log in</a></p>
+        </Core.card>
         """
     }
 
@@ -1227,49 +1210,35 @@ enum AuthTemplates {
 
     static func settingsTemplate() -> String {
         """
-        <main class="container">
-            <article>
-                <h1>Settings</h1>
-                <p>Signed in as <%= user.email %>.</p>
-                <% if user.confirmedAt == nil { %>
-                <p>Your email isn't confirmed yet. <a href="/auth/confirm/new">Send the link again</a></p>
-                <% } %>
-            </article>
-            <article>
-                <h2>Change email</h2>
-                <% if let emailError { %>
-                <p role="alert" class="error"><%= emailError %></p>
-                <% } %>
-                <.form action="/auth/settings/email" method="put">
-                    <label>
-                        New email
-                        <input type="email" name="email" value="<%= newEmail %>" required>
-                    </label>
-                    <label>
-                        Current password
-                        <input type="password" name="current_password" required>
-                    </label>
-                    <button type="submit">Change email</button>
-                </.form>
-            </article>
-            <article>
-                <h2>Change password</h2>
-                <% if let passwordError { %>
-                <p role="alert" class="error"><%= passwordError %></p>
-                <% } %>
-                <.form action="/auth/settings/password" method="put">
-                    <label>
-                        Current password
-                        <input type="password" name="current_password" required>
-                    </label>
-                    <label>
-                        New password
-                        <input type="password" name="password" required minlength="8">
-                    </label>
-                    <button type="submit">Change password</button>
-                </.form>
-            </article>
-        </main>
+        <Core.card>
+            <h1>Settings</h1>
+            <p>Signed in as <%= user.email %>.</p>
+            <% if user.confirmedAt == nil { %>
+            <p>Your email isn't confirmed yet. <a href="/auth/confirm/new">Send the link again</a></p>
+            <% } %>
+        </Core.card>
+        <Core.card>
+            <h2>Change email</h2>
+            <% if let emailError { %>
+            <Core.flash message={emailError} error={true} />
+            <% } %>
+            <.form action="/auth/settings/email" method="put">
+                <.input field={FormInput(name: "email", value: newEmail, type: "email", required: true)} label="New email" />
+                <.input field={FormInput(name: "current_password", type: "password", required: true)} label="Current password" id="email_current_password" />
+                <Core.button type="submit">Change email</Core.button>
+            </.form>
+        </Core.card>
+        <Core.card>
+            <h2>Change password</h2>
+            <% if let passwordError { %>
+            <Core.flash message={passwordError} error={true} />
+            <% } %>
+            <.form action="/auth/settings/password" method="put">
+                <.input field={FormInput(name: "current_password", type: "password", required: true)} label="Current password" />
+                <.input field={FormInput(name: "password", type: "password", required: true, minLength: 8)} label="New password" />
+                <Core.button type="submit">Change password</Core.button>
+            </.form>
+        </Core.card>
         """
     }
 
@@ -1296,53 +1265,37 @@ enum AuthTemplates {
 
     static func loginTemplate() -> String {
         return """
-        <main class="container">
-            <article>
-                <h1>Log in</h1>
-                <% if let error { %>
-                <p role="alert" class="error"><%= error %></p>
-                <% } %>
-                <.form action="/auth/login" method="post">
-                    <label>
-                        Email
-                        <input type="email" name="email" value="<%= email %>" required>
-                    </label>
-                    <label>
-                        Password
-                        <input type="password" name="password" required>
-                    </label>
-                    <button type="submit">Log in</button>
-                </.form>
-                <p><a href="/auth/reset">Forgot your password?</a></p>
-                <p><a href="/auth/confirm/new">Didn't receive the confirmation email?</a></p>
-                <p>Don't have an account? <a href="/auth/register">Register</a></p>
-            </article>
-        </main>
+        <Core.card>
+            <h1>Log in</h1>
+            <% if let error { %>
+            <Core.flash message={error} error={true} />
+            <% } %>
+            <.form action="/auth/login" method="post">
+                <.input field={FormInput(name: "email", value: email, type: "email", required: true)} label="Email" />
+                <.input field={FormInput(name: "password", type: "password", required: true)} label="Password" />
+                <Core.button type="submit">Log in</Core.button>
+            </.form>
+            <p><a href="/auth/reset">Forgot your password?</a></p>
+            <p><a href="/auth/confirm/new">Didn't receive the confirmation email?</a></p>
+            <p>Don't have an account? <a href="/auth/register">Register</a></p>
+        </Core.card>
         """
     }
 
     static func registerTemplate() -> String {
         return """
-        <main class="container">
-            <article>
-                <h1>Register</h1>
-                <% if let error { %>
-                <p role="alert" class="error"><%= error %></p>
-                <% } %>
-                <.form action="/auth/register" method="post">
-                    <label>
-                        Email
-                        <input type="email" name="email" value="<%= email %>" required>
-                    </label>
-                    <label>
-                        Password
-                        <input type="password" name="password" required minlength="8">
-                    </label>
-                    <button type="submit">Create account</button>
-                </.form>
-                <p>Already have an account? <a href="/auth/login">Log in</a></p>
-            </article>
-        </main>
+        <Core.card>
+            <h1>Register</h1>
+            <% if let error { %>
+            <Core.flash message={error} error={true} />
+            <% } %>
+            <.form action="/auth/register" method="post">
+                <.input field={FormInput(name: "email", value: email, type: "email", required: true)} label="Email" />
+                <.input field={FormInput(name: "password", type: "password", required: true, minLength: 8)} label="Password" />
+                <Core.button type="submit">Create account</Core.button>
+            </.form>
+            <p>Already have an account? <a href="/auth/login">Log in</a></p>
+        </Core.card>
         """
     }
 }

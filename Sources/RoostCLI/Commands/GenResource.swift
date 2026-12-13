@@ -86,6 +86,7 @@ struct GenResource: AsyncParsableCommand {
             throw ValidationError("Generated live pages need swift-roost 3.1.0 or later; this app resolved \(resolved). Run 'swift package update swift-roost' first.")
         }
         try FieldParser.validateTypeName(name)
+        try CoreComponents.checkModel(name, in: context, installing: !json && !modelOnly)
         let parsedFields = try FieldParser.parse(fields)
         if let scope {
             guard scope == "user_id" || modelOnly else {
@@ -115,6 +116,7 @@ struct GenResource: AsyncParsableCommand {
                 guard FileManager.default.fileExists(atPath: "\(context.root)/\(source)/Views/layout.esw") else {
                     throw ValidationError("HTML resources require ESW and Views/layout.esw. Use --json for an API-only app.")
                 }
+                files += try CoreComponents.missing(in: context)
                 files.append(("\(source)/Controllers/\(name)Controller.swift", GeneratorTemplates.htmlController(name: name, pluralName: plural, scopeKey: scope, liveIndex: live, bare: bare)))
                 files += [
                     ("\(source)/Views/\(table)/show.esw", GeneratorTemplates.showTemplate(name: name, fields: parsedFields)),

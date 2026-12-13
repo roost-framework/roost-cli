@@ -182,6 +182,53 @@ struct GeneratorContractTests {
         }
     }
 
+    @Test("Browser generators supply components once, leaving application edits and API-only projects alone")
+    func applicationComponents() throws {
+        let context = try probeApp(registry: true)
+        defer { try? FileManager.default.removeItem(atPath: context.root) }
+        let path = "Sources/Probe/Views/Components/CoreComponents.swift"
+        let args = ["Post", "title:string"]
+        for flag in ["--json", "--model-only"] {
+            let plan = try GenResource.parse(args + [flag]).plan(in: context)
+            #expect(!plan.files.contains { $0.0 == path })
+        }
+        for name in ["Core", "CoreComponents"] {
+            #expect(throws: (any Error).self) {
+                try GenResource.parse([name, "title:string"]).plan(in: context)
+            }
+        }
+        // An older app without the components can still add a JSON-only Core model.
+        _ = try GenResource.parse(["Core", "title:string", "--json"]).plan(in: context)
+        let resource = try GenResource.parse(args)
+        let plan = try resource.plan(in: context)
+        #expect(plan.files.contains { $0.0 == path && $0.1.contains("enum Core") })
+        try FileCreator.create(at: path, in: context.root, content: "// customized")
+        let next = try resource.plan(in: context)
+        #expect(!next.files.contains { $0.0 == path })
+        #expect(throws: (any Error).self) {
+            try GenSchema.parse(["Core", "title:string"]).plan(name: "Core", in: context)
+        }
+    }
+
+    @Test("HTML and live templates share controls and confirm before submitting the delete form")
+    func sharedControls() throws {
+        let fields = try FieldParser.parse(["title:string", "approved:bool?", "body:text", "score:double"])
+        let form = GeneratorTemplates.formTemplate(name: "Task", fields: fields)
+        let live = LiveTemplates.liveTemplate(name: "Task", pluralName: "Tasks", fields: fields)
+        for field in fields {
+            let control = GeneratorTemplates.formInput(for: field)
+            #expect(form.contains(control) && live.contains(control))
+        }
+        #expect(form.contains(#"<Core.optionalBoolean field={form["approved"]}"#))
+        for page in [GeneratorTemplates.showTemplate(name: "Task", fields: fields), live] {
+            let start = try #require(page.range(of: #"<Core.confirmation id={"confirm-delete-task-\(task.id)"}"#))
+            let end = try #require(page.range(of: "</Core.confirmation>"))
+            let confirmation = page[start.upperBound..<end.lowerBound]
+            #expect(confirmation.contains(#"method="delete""#))
+            #expect(confirmation.contains(#"<Core.button type="submit">Delete</Core.button>"#))
+        }
+    }
+
     @Test("Route registration preserves handwritten app code and supports nested directories")
     func registration() throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
@@ -420,7 +467,8 @@ struct GeneratorContractTests {
         let fields = try FieldParser.parse(["title:string", "notes:text?", "done:bool"])
         let form = GeneratorTemplates.formTemplate(name: "BlogPost", fields: fields)
         #expect(form.hasPrefix("<.form action={action} method={method}>"))
-        #expect(form.contains(#"name="notes""#) && form.contains(#"name="done""#))
+        #expect(form.contains(#"<.textarea field={form["notes"]} label="Notes" />"#))
+        #expect(form.contains(#"<.input field={form["done"]} label="Done" type="checkbox" />"#))
         #expect(form.contains("<%= submit %>"))
         let new = GeneratorTemplates.newTemplate(name: "BlogPost")
         #expect(new.contains(#"<.blog-post-form values={values} errors={errors} action="/blogPosts" method="post" submit="Create BlogPost" />"#))

@@ -191,6 +191,42 @@ Run `roost <command> --help` for options. The
 [framework documentation](https://github.com/roost-framework/swift-roost#readme)
 covers the generated code and the full workflow.
 
+## App components
+
+`roost new` puts the ESW components in
+`Sources/<App>/Views/Components/CoreComponents.swift`. Edit this file to
+change the buttons, flash messages, cards, badges, tables, dialogs and
+confirmations across your app. `gen auth`, `gen html`, `gen resource` and
+`gen live` add it when missing and leave your changes in place. API-only
+generators and `new --no-esw` skip it.
+
+In either an HTML or a live template, use a unique, stable dialog ID.
+The opener and Cancel use native HTML button commands. They work without
+JavaScript in browsers that support `commandfor`.
+
+```html
+<Core.button command="show-modal" commandfor="help">Help</Core.button>
+<Core.modal id="help" title="Keyboard shortcuts">
+    <p>Press Escape to close this window.</p>
+</Core.modal>
+```
+
+`Core.button` defaults to `type="button"`. For a destructive action,
+put the whole form inside the confirmation. Roost supplies the CSRF
+token and method override when the page renders through `conn.render`.
+
+```html
+<Core.confirmation id="clear-drafts" label="Clear drafts" title="Clear all drafts?">
+    <.form action="/drafts" method="delete">
+        <Core.button type="submit">Clear drafts</Core.button>
+    </.form>
+</Core.confirmation>
+```
+
+HTML and live forms share Roost's `<.input>` and `<.textarea>` controls.
+`Core.optionalBoolean` keeps the empty, false and true choices distinct on
+Roost 3.6.0.
+
 ## Develop
 
 ```sh

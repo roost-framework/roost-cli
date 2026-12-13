@@ -46,6 +46,7 @@ struct GenSchema: AsyncParsableCommand {
     /// the app has one, without writing them.
     func plan(name: String, in context: ProjectContext) throws -> (files: [(String, String)], migrations: [String]) {
         try FieldParser.validateTypeName(name)
+        try CoreComponents.checkModel(name, in: context)
         let parsedFields = try FieldParser.parse(fields)
         let tableName = pluralize(toSnakeCaseFromPascal(name))
         let registry = ProjectDiscovery.hasMigrationRegistry(root: context.root, appName: context.appName)

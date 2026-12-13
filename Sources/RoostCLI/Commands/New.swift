@@ -118,6 +118,8 @@ struct New: AsyncParsableCommand {
 
         // Views/layout.esw (if ESW enabled)
         if includeESW {
+            let context = ProjectContext(root: projectDir, appName: appName)
+            try FileCreator.create(CoreComponents.missing(in: context), in: projectDir)
             try FileCreator.create(
                 at: "Sources/\(appName)/Views/LayoutView.swift",
                 in: projectDir,
@@ -239,7 +241,7 @@ struct New: AsyncParsableCommand {
         try FileCreator.create(
             at: "Public/css/app.css",
             in: projectDir,
-            content: "/* App-specific styles */\n"
+            content: ProjectTemplates.picoAppCSS
         )
     }
 

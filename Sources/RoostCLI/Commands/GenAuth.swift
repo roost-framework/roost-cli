@@ -22,7 +22,7 @@ struct GenAuth: AsyncParsableCommand {
         let app = try ProjectEditor.registeredApp(
             in: context, routes: ["scope(\"/auth\") { authRoutes() }"], plugs: ["fetchCurrentUser(),"],
             migrations: registry ? ["CreateUsers()", "CreateUserTokens()"] : [])
-        try FileCreator.create([
+        try FileCreator.create(CoreComponents.missing(in: context) + [
             ("\(source)/Models/User.swift", AuthTemplates.userModel()),
             ("\(source)/Models/UserToken.swift", AuthTemplates.userTokenModel()),
             ("\(source)/Routes/AuthRoutes.swift", AuthTemplates.authRoutes()),

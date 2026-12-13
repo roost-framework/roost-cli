@@ -122,6 +122,19 @@ class LivePage:
         self.stream.close()
 
 
+def check_confirmation(page, record, title):
+    """Cancel and the opener cannot submit the destructive form."""
+    dialog_id = f"confirm-delete-{record}"
+    opener = re.search(r'<button [^>]*command="show-modal"[^>]*>', page)
+    assert opener and f'commandfor="{dialog_id}"' in opener[0] and 'type="button"' in opener[0]
+    dialog = re.search(rf'<dialog id="{dialog_id}"[^>]*>(.*?)</dialog>', page, re.S)
+    assert dialog and f'aria-labelledby="{dialog_id}-title"' in dialog[0]
+    assert f'id="{dialog_id}-title"' in dialog[1] and title in dialog[1]
+    assert f'command="close" commandfor="{dialog_id}"' in dialog[1].split("<form", 1)[0]
+    assert 'name="_csrf_token"' in dialog[1] and 'name="_method" value="DELETE"' in dialog[1]
+    assert '<button type="submit">' in dialog[1]
+
+
 def check_live(alice, bob, path, prefix, field):
     """A scoped `roost gen live` index: validation, create, broadcast, ownership, and delete without reloads."""
     page = LivePage(alice, path)
@@ -133,6 +146,7 @@ def check_live(alice, bob, path, prefix, field):
     tab.close()
     reloaded, _ = alice.request(path)
     row_id = re.search(rf'id="{prefix}-([0-9A-Fa-f-]{{36}})"', reloaded)[1]
+    check_confirmation(reloaded, f"{prefix}-{row_id}", "Live &lt;row&gt;")
     theirs = LivePage(bob, path)
     assert row_id not in theirs.html, "Another user's live page listed the row"
     page.push("delete", {"id": row_id}, sender=theirs, status=403)
@@ -149,6 +163,7 @@ def check_http(base):
     token = alice.csrf("/auth/register")
     invalid, _ = alice.request("/auth/register", form={"email": "invalid", "password": "short", "_csrf_token": token}, status=422)
     assert 'value="invalid"' in invalid and "valid email" in invalid
+    assert invalid.count("<main") == 1 and invalid.count("</main>") == 1
     alice.register("alice@example.test")
     visitor = Browser(base)
     register_token = visitor.csrf("/auth/register")
@@ -164,6 +179,7 @@ def check_http(base):
     todo_id = location.rsplit("/", 1)[1]
     shown, _ = alice.request(location)
     assert "Walk &lt;Swift&gt; &amp; +" in shown and "Todo created" in shown
+    check_confirmation(shown, "todo-" + todo_id, "Walk &lt;Swift&gt; &amp; +")
     again, _ = alice.request(location)
     assert "Todo created" not in again, "Flash must be consumed once"
     rows = json.loads(alice.request("/api/todos")[0])
@@ -174,7 +190,7 @@ def check_http(base):
     assert len(json.loads(alice.request("/api/todos")[0])) == 1, "Update inserted an extra row"
     token = alice.csrf(location + "/edit")
     edit, _ = alice.request(location + "/edit")
-    control = re.search(r'<select name="approved">(.*?)</select>', edit, re.S)
+    control = re.search(r'<select[^>]* name="approved"[^>]*>(.*?)</select>', edit, re.S)
     assert control and re.search(r'<option value="false" +selected', control[1]), edit
     for value, expected in (("false", False), ("true", True), ("", None)):
         alice.request(location, form={"_method": "PUT", "title": "Edited", "approved": value, "_csrf_token": token}, status=303)
@@ -231,7 +247,14 @@ def check_http(base):
 def prepare(cli, workspace):
     app = workspace / "TodoWorkshop"
     run([cli, "new", "TodoWorkshop"], cwd=workspace, log=workspace / "generate.log")
+    components = app / "Sources/TodoWorkshop/Views/Components/CoreComponents.swift"
+    original = components.read_text()
+    assert "enum Core" in original
+    components.unlink()  # An existing ESW project predating the shared components.
     run([cli, "gen", "auth"], cwd=app)
+    assert components.read_text() == original
+    customized = original + "\n// local edit\n"
+    components.write_text(customized)
     run([cli, "gen", "resource", "Todo", "title:string", "done:bool", "approved:bool:optional", "--both", "--scope", "user_id"], cwd=app)
     # Both processes edit App.swift and allocate migration versions in the same project.
     with ThreadPoolExecutor(max_workers=2) as pool:
@@ -251,6 +274,7 @@ def prepare(cli, workspace):
                   "scores:double[]", "sessions:date[]", "category:reference?"]
     run([cli, "gen", "resource", "Event", *every_type], cwd=app)
     run([cli, "gen", "live", "Meetup", *every_type], cwd=app)
+    assert components.read_text() == customized
     model = app / "Sources/TodoWorkshop/Models/Todo.swift"
     before = model.read_bytes()
     result = run([cli, "gen", "resource", "Todo", "title:string"], cwd=app, succeeds=False)
@@ -290,6 +314,9 @@ def main():
     if options.prepare_only:
         return
     build = run(["swift", "build"], cwd=app, log=workspace / "app-build.log")
+    if os.environ.get("ROOST_ESW_PATH") or os.environ.get("ROOST_ECOSYSTEM_PATH"):
+        assert not any("#fileID" in line and "warning:" in line for line in build.splitlines()), \
+            "Repeated template names caused Swift #fileID warnings. See app-build.log."
     unrenderable = [line for line in build.splitlines() if "must conform to ESWRenderable" in line]
     assert not unrenderable, "A generated template outputs a value ESW doesn't render:\n" + "\n".join(unrenderable)
     pins = {pin["identity"]: pin["state"] for pin in json.loads((app / "Package.resolved").read_text())["pins"]}

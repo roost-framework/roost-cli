@@ -99,20 +99,6 @@ struct ParsedField {
         swiftName.prefix(1).uppercased() + swiftName.dropFirst()
     }
 
-    /// The HTML input type for form generation.
-    var htmlInputType: String {
-        if isReference { return "text" }
-        switch type {
-        case .string, .uuid: return "text"
-        case .text, .json: return "textarea"
-        case .int: return "number"
-        case .double: return "number"
-        case .bool: return "checkbox"
-        case .date: return "datetime-local"
-        case .data: return "file"
-        }
-    }
-
     /// The Swift expression a template outputs for this field of `record`, such as
     /// `post.title`. ESW only outputs strings, numbers, booleans and UUIDs, so a date is
     /// formatted, data is shown as base64, as the form takes it, and an array as its
