@@ -64,3 +64,17 @@ func registrationTokenConflict() async throws {
         #expect(try await accounts.user(email: secondEmail) == nil)
     }
 }
+
+@Test("The same rule rejects blank bodies on insert and update without changing the saved record")
+func contextValidation() async throws {
+    try await withTestDatabase { repo in
+        let notes = NotesContext(repo: repo)
+        let blank = Changes<Note>().setting(\.body, to: "   ")
+        let creation = try await #require(throws: ValidationErrors.self) { try await notes.create(blank) }
+        #expect(creation["body"] == ["can't be blank"])
+        let note = try await notes.create(Changes<Note>().setting(\.body, to: "Stored"))
+        let update = try await #require(throws: ValidationErrors.self) { try await notes.update(note.id, with: blank) }
+        #expect(update == creation)
+        #expect(try await notes.get(note.id).body == "Stored")
+    }
+}

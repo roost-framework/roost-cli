@@ -96,6 +96,7 @@ struct GenResource: AsyncParsableCommand {
                 throw ValidationError("The scope column is generated automatically; remove it from the field list.")
             }
         }
+        let modelChangesets = ProjectDiscovery.usesModelChangesets(root: context.root)
         let table = pluralize(toSnakeCaseFromPascal(name))
         let plural = pluralize(name)
         let source = "Sources/\(context.appName)"
@@ -104,11 +105,11 @@ struct GenResource: AsyncParsableCommand {
         let migrationType = toPascalCase("create_\(table)")
         var files = [
             ("\(source)/Models/\(name).swift", GeneratorTemplates.model(name: name, tableName: table, fields: parsedFields, scopeKey: scope)),
-            ("\(source)/Contexts/\(plural)Context.swift", GeneratorTemplates.contextTemplate(name: name, pluralName: plural, fields: parsedFields, scopeKey: scope, broadcasts: live)),
+            ("\(source)/Contexts/\(plural)Context.swift", GeneratorTemplates.contextTemplate(name: name, pluralName: plural, fields: parsedFields, scopeKey: scope, broadcasts: live, modelChangesets: modelChangesets)),
             (migration.path, registry
                 ? GeneratorTemplates.swiftMigration(name: migrationType, id: migration.id, tableName: table, fields: parsedFields, scopeKey: scope)
                 : GeneratorTemplates.migration(tableName: table, fields: parsedFields, scopeKey: scope)),
-            ("Tests/\(context.appName)Tests/\(name)InputTests.swift", GeneratorTemplates.inputTests(appName: context.appName, name: name, pluralName: plural, fields: parsedFields)),
+            ("Tests/\(context.appName)Tests/\(name)InputTests.swift", GeneratorTemplates.inputTests(appName: context.appName, name: name, pluralName: plural, fields: parsedFields, modelChangesets: modelChangesets)),
         ]
         var registrations: [String] = []
         if !modelOnly {
@@ -129,7 +130,7 @@ struct GenResource: AsyncParsableCommand {
                     .map { ("\(source)/Views/\(table)/\($0.0)", $0.1) }
                 if live {
                     files += [
-                        ("\(source)/Live/\(plural)Live.swift", LiveTemplates.livePage(name: name, pluralName: plural, scopeKey: scope)),
+                        ("\(source)/Live/\(plural)Live.swift", LiveTemplates.livePage(name: name, pluralName: plural, scopeKey: scope, modelChangesets: modelChangesets)),
                         ("\(source)/Views/\(table)/\(plural)LiveView.swift", LiveTemplates.liveView(name: name, pluralName: plural)),
                         ("\(source)/Views/\(table)/index.live.hesw", LiveTemplates.liveTemplate(name: name, pluralName: plural, fields: parsedFields)),
                     ]

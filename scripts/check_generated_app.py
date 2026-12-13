@@ -173,7 +173,10 @@ def check_http(base):
     token = alice.csrf("/todos/new")
     alice.request("/api/todos", method="POST", value={"title": "Bypass", "done": False}, status=403)
     invalid, _ = alice.request("/todos", form={"title": "", "done": "true", "_csrf_token": token}, status=422)
-    assert "role=\"alert\"" in invalid and "checked" in invalid
+    assert "role=\"alert\"" in invalid and "checked" in invalid and "be blank" in invalid
+    invalid_json, _ = alice.request("/api/todos", method="POST", value={"title": "   ", "done": False},
+                                    headers={"X-CSRF-Token": token, "Accept": "application/json"}, status=422)
+    assert json.loads(invalid_json)["fieldErrors"]["title"] == ["can't be blank"], invalid_json
     _, headers = alice.request("/todos", form={"title": "Walk <Swift> & +", "approved": "false", "_csrf_token": token}, status=303)
     location = headers["Location"]
     todo_id = location.rsplit("/", 1)[1]
@@ -274,6 +277,10 @@ def prepare(cli, workspace):
                   "scores:double[]", "sessions:date[]", "category:reference?"]
     run([cli, "gen", "resource", "Event", *every_type], cwd=app)
     run([cli, "gen", "live", "Meetup", *every_type], cwd=app)
+    if os.environ.get("ROOST_ECOSYSTEM_PATH"):
+        for context in ("Notes", "Tasks", "Todos"):
+            source = (app / f"Sources/TodoWorkshop/Contexts/{context}Context.swift").read_text()
+            assert source.count(".save(Self.changeset(") == 2, source
     assert components.read_text() == customized
     model = app / "Sources/TodoWorkshop/Models/Todo.swift"
     before = model.read_bytes()

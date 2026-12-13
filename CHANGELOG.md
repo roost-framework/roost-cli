@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Resource and context generators share one model changeset across create,
+  update and live validation. Generated email writes use the same `save` path.
+  Available with the sibling checkouts. Roost 3.6 projects retain compatible
+  templates.
 - ESW apps get editable `Core` components for both HTML and live pages.
   Auth and resource generators reuse them, including a native confirmation
   dialog before deletion. The opener requires HTML `commandfor` support.

@@ -31,7 +31,8 @@ struct GenAuth: AsyncParsableCommand {
             ("\(source)/Controllers/ConfirmationController.swift", AuthTemplates.confirmationController()),
             ("\(source)/Controllers/SettingsController.swift", AuthTemplates.settingsController()),
             ("\(source)/Plugs/FetchCurrentUser.swift", AuthTemplates.requireAuthPlug()),
-            ("\(source)/Contexts/AccountsContext.swift", AuthTemplates.authHelper()),
+            ("\(source)/Contexts/AccountsContext.swift", AuthTemplates.authHelper(
+                modelChangesets: ProjectDiscovery.usesModelChangesets(root: context.root))),
             (users.path, registry ? AuthTemplates.createUsersSwiftMigration(id: users.id) : AuthTemplates.createUserTableMigration()),
             (tokens.path, registry ? AuthTemplates.createUserTokensSwiftMigration(id: tokens.id) : AuthTemplates.createUserTokensTableMigration()),
             ("\(source)/Views/auth/login.esw", AuthTemplates.loginTemplate()),

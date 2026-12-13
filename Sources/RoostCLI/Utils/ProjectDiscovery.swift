@@ -74,13 +74,26 @@ enum ProjectDiscovery {
             || hasMigrationRegistry(root: root, appName: appName)
     }
 
+    /// A sibling checkout has the new API before it is released. For published projects
+    /// respect their actual pin, including a project that hasn't updated with the CLI.
+    static func usesModelChangesets(
+        root: String, environment: [String: String] = ProcessInfo.processInfo.environment
+    ) -> Bool {
+        if environment["ROOST_ECOSYSTEM_PATH"] != nil { return true }
+        let version = resolvedFrameworkVersion(root: root, environment: environment) ?? RoostCLI.frameworkVersion
+        return !isVersion(version, olderThan: "3.7.0")
+    }
+
     /// Where the app's swift-roost comes from: the checkout the generated Package.swift's
     /// variables name, or the release in Package.resolved. `nil` before the first resolve.
     static func frameworkSource(
         root: String, environment: [String: String] = ProcessInfo.processInfo.environment
     ) -> String? {
-        if let checkout = environment["ROOST_FRAMEWORK_PATH"] ?? environment["ROOST_ECOSYSTEM_PATH"].map({ "\($0)/Roost" }) {
-            return "the checkout at \(checkout)"
+        if let checkout = environment["ROOST_FRAMEWORK_PATH"] { return "the checkout at \(checkout)" }
+        if let ecosystem = environment["ROOST_ECOSYSTEM_PATH"] {
+            let checkout = "\(ecosystem)/swift-roost"
+            let path = FileManager.default.fileExists(atPath: "\(checkout)/Package.swift") ? checkout : "\(ecosystem)/Roost"
+            return "the checkout at \(path)"
         }
         return resolvedFrameworkVersion(root: root, environment: environment).map { "swift-roost \($0)" }
     }

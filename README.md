@@ -191,6 +191,29 @@ Run `roost <command> --help` for options. The
 [framework documentation](https://github.com/roost-framework/swift-roost#readme)
 covers the generated code and the full workflow.
 
+## Model changesets
+
+For a generated resource, edit the context's `permitted` list to control what
+the browser or JSON client can send. Add model rules in one place.
+
+```swift
+static func changeset(_ changes: Changes<Todo>, for record: Todo? = nil) throws -> ModelChangeset<Todo> {
+    try changes.changeset(for: record)
+        .validateRequired(\.title)
+        .validateLength(\.title, max: 160)
+}
+```
+
+Create and update call `save` on the repository, including with `--scope`.
+Update loads the record before validating and checks ownership again when
+writing. Live validation calls `TodosContext.changeset(changes).requireValid()`.
+Database constraints run on save.
+
+This workflow is available in the sibling checkouts with `ROOST_ECOSYSTEM_PATH`
+set to their parent when generating and building. A project pinned to Roost 3.6
+or earlier keeps `validate(_:)`. Generating new files leaves existing contexts
+alone.
+
 ## App components
 
 `roost new` puts the ESW components in

@@ -50,7 +50,8 @@ struct GenContext: AsyncParsableCommand {
         let pluralName = pluralize(name)
         return (
             "Sources/\(context.appName)/Contexts/\(pluralName)Context.swift",
-            GeneratorTemplates.contextTemplate(name: name, pluralName: pluralName, fields: parsedFields, scopeKey: scope)
+            GeneratorTemplates.contextTemplate(name: name, pluralName: pluralName, fields: parsedFields, scopeKey: scope,
+                modelChangesets: ProjectDiscovery.usesModelChangesets(root: context.root))
         )
     }
 }

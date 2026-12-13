@@ -143,20 +143,33 @@ enum GeneratorTemplates {
     /// and the live page read and write records through.
     /// - Parameter broadcasts: Whether writes tell the resource's live page, through the app's PubSub.
     static func contextTemplate(
-        name: String, pluralName: String, fields: [ParsedField], scopeKey: String? = nil, broadcasts: Bool = false
+        name: String, pluralName: String, fields: [ParsedField], scopeKey: String? = nil, broadcasts: Bool = false,
+        modelChangesets: Bool = true
     ) -> String {
         let editable = fields.filter { $0.isFormField }
         let permitted = editable.map { "\\.\($0.swiftName)" }.joined(separator: ", ")
-        let rules = editable.filter { !$0.isOptional && !$0.isArray && ($0.type == .string || $0.type == .text) }
-            .map { "            .required(\\.\($0.swiftName))," }.joined(separator: "\n")
-        let validate = """
-            /// Checks the changes before they are saved. The live page's "validate" event uses it too.
-            static func validate(_ changes: Changes<\(name)>) async throws -> Changes<\(name)> {
-                try await changes.validated(using: [
-        \(rules)
-                ])
-            }
-        """
+        let required = editable.filter { !$0.isOptional && !$0.isArray && ($0.type == .string || $0.type == .text) }
+            .map { "\\.\($0.swiftName)" }
+        let validation: String
+        if modelChangesets {
+            let rule = required.isEmpty ? "" : "\n            .validateRequired(\(required.joined(separator: ", ")))"
+            validation = """
+                /// Shared by create, update and live validation. Declare constraints here too.
+                static func changeset(_ changes: Changes<\(name)>, for record: \(name)? = nil) throws -> ModelChangeset<\(name)> {
+                    try changes.changeset(for: record)\(rule)
+                }
+            """
+        } else {
+            // Projects on Roost 3.6 and earlier have no ModelChangeset.
+            let rules = required.map { "            .required(\($0))," }.joined(separator: "\n")
+            validation = """
+                static func validate(_ changes: Changes<\(name)>) async throws -> Changes<\(name)> {
+                    try await changes.validated(using: [
+            \(rules)
+                    ])
+                }
+            """
+        }
         let records = toLowerFirst(pluralName)
         // A live resource's writes broadcast to its topic, so every open page of the list updates.
         let change = broadcasts ? """
@@ -173,6 +186,38 @@ enum GeneratorTemplates {
                 ? "let written = \(expression)\(changed)\n        return written"
                 : implicitly ? expression : "return \(expression)"
         }
+        let writer = scopeKey == nil ? "repo" : records
+        let create: String
+        let update: String
+        if modelChangesets {
+            create = returning("try await \(writer).save(Self.changeset(changes))", implicitly: true)
+            update = """
+            let record = try await get(id)
+                    \(returning("try await \(writer).save(Self.changeset(changes, for: record))"))
+            """
+        } else if scopeKey == nil {
+            create = """
+            var record = \(name)()
+                    try await Self.validate(changes).apply(to: &record)
+                    \(returning("try await repo.insert(record)"))
+            """
+            update = """
+            _ = try await get(id)
+                    \(returning("try await repo.update(\(name).self, id: id, Self.validate(changes))"))
+            """
+        } else {
+            create = returning("try await \(records).insert(Self.validate(changes))", implicitly: true)
+            update = returning("try await \(records).update(id, Self.validate(changes))", implicitly: true)
+        }
+        let writes = """
+            func create(_ changes: Changes<\(name)>) async throws -> \(name) {
+                \(create)
+            }
+
+            func update(_ id: UUID, with changes: Changes<\(name)>) async throws -> \(name) {
+                \(update)
+            }
+        """
         guard let scopeKey else {
             let pubSubParameter = broadcasts ? ", pubSub: any RoostPubSub = InMemoryPubSub()" : ""
             let topic = broadcasts ? """
@@ -203,23 +248,14 @@ enum GeneratorTemplates {
                     try await repo.getOrFail(\(name).self, id: id)
                 }
 
-                func create(_ changes: Changes<\(name)>) async throws -> \(name) {
-                    var record = \(name)()
-                    try await Self.validate(changes).apply(to: &record)
-                    \(returning("try await repo.insert(record)"))
-                }
-
-                func update(_ id: UUID, with changes: Changes<\(name)>) async throws -> \(name) {
-                    _ = try await get(id)
-                    \(returning("try await repo.update(\(name).self, id: id, Self.validate(changes))"))
-                }
+            \(writes)
 
                 func delete(_ id: UUID) async throws {
                     _ = try await get(id)
                     try await repo.delete(\(name).self, id: id)\(changed)
                 }
 
-            \(validate)
+            \(validation)
             }
             """
         }
@@ -276,19 +312,13 @@ enum GeneratorTemplates {
                 try await \(records).get(id)
             }
 
-            func create(_ changes: Changes<\(name)>) async throws -> \(name) {
-                \(returning("try await \(records).insert(Self.validate(changes))", implicitly: true))
-            }
-
-            func update(_ id: UUID, with changes: Changes<\(name)>) async throws -> \(name) {
-                \(returning("try await \(records).update(id, Self.validate(changes))", implicitly: true))
-            }
+        \(writes)
 
             func delete(_ id: UUID) async throws {
                 try await \(records).delete(id)\(changed)
             }
 
-        \(validate)
+        \(validation)
         }
         """
     }
@@ -629,7 +659,12 @@ enum GeneratorTemplates {
 
     // MARK: - Filename Helpers
 
-    static func inputTests(appName: String, name: String, pluralName: String, fields: [ParsedField]) -> String {
+    /// Live pages and the generated form test both check the context's own rules.
+    static func preview(context: String, modelChangesets: Bool) -> String {
+        modelChangesets ? "try \(context).changeset(changes).requireValid()" : "_ = try await \(context).validate(changes)"
+    }
+
+    static func inputTests(appName: String, name: String, pluralName: String, fields: [ParsedField], modelChangesets: Bool = true) -> String {
         let values = fields.filter { $0.isFormField }.map { field -> String in
             let value: String
             if field.isArray { value = "[]" }
@@ -654,7 +689,7 @@ enum GeneratorTemplates {
         @Test("\(name) accepts valid form input")
         func \(toLowerFirst(name))ValidForm() async throws {
             let changes = try FormValues([\(values.isEmpty ? ":" : values)]).decode(\(pluralName)Context.permitted)
-            _ = try await \(pluralName)Context.validate(changes)
+            \(preview(context: pluralName + "Context", modelChangesets: modelChangesets))
         }
         """
     }

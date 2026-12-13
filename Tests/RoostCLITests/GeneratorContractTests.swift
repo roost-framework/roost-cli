@@ -281,13 +281,56 @@ struct GeneratorContractTests {
         #expect(context.contains("struct TodosContext: ResourceContext {"))
         #expect(context.contains(#"static let permitted = Permitted<Todo>(\.title, \.done)"#))
         #expect(context.contains("init(_ conn: Connection)"))
-        #expect(context.contains(#".required(\.title)"#))
+        #expect(context.contains(#".validateRequired(\.title)"#))
+        let writer = scope == nil ? "repo" : "todos"
+        #expect(context.contains("\(writer).save(Self.changeset(changes))"))
+        #expect(context.contains("\(writer).save(Self.changeset(changes, for: record))"))
+        #expect(!context.contains("Self.validate("))
         #expect(!context.contains("Input"))
         if scope != nil {
             #expect(context.contains(#"todos = repo.scoped(\Todo.userId, to: userID)"#))
         } else {
             #expect(context.contains("let repo: any Repo"))
         }
+    }
+
+    @Test("Old apps keep their existing API while the ecosystem checkout uses model changesets")
+    func compatibleChangesets() throws {
+        let context = try probeApp(registry: true)
+        defer { try? FileManager.default.removeItem(atPath: context.root) }
+        let pin = URL(fileURLWithPath: context.root).appendingPathComponent("Package.resolved")
+        try #"{"pins":[{"identity":"swift-roost","state":{"version":"3.6.0"}}]}"#
+            .write(to: pin, atomically: true, encoding: .utf8)
+        #expect(!ProjectDiscovery.usesModelChangesets(root: context.root, environment: [:]))
+        #expect(ProjectDiscovery.usesModelChangesets(root: context.root, environment: ["ROOST_ECOSYSTEM_PATH": "/local"]))
+        let fields = try FieldParser.parse(["title:string", "done:bool"])
+        let legacy = GeneratorTemplates.contextTemplate(name: "Todo", pluralName: "Todos", fields: fields,
+                                                        scopeKey: "user_id", modelChangesets: false)
+        #expect(legacy.contains(#".required(\.title)"#))
+        #expect(legacy.contains("todos.update(id, Self.validate(changes))"))
+        #expect(!legacy.contains("ModelChangeset"))
+        let auth = AuthTemplates.authHelper(modelChangesets: false)
+        #expect(auth.contains("transaction.insert(user)"))
+        #expect(!auth.contains("ModelChangeset"))
+        try #"{"pins":[{"identity":"swift-roost","state":{"version":"3.7.0"}}]}"#
+            .write(to: pin, atomically: true, encoding: .utf8)
+        #expect(ProjectDiscovery.usesModelChangesets(root: context.root, environment: [:]))
+        let page = LiveTemplates.livePage(name: "Todo", pluralName: "Todos", scopeKey: "user_id", modelChangesets: false)
+        #expect(page.contains("TodosContext.validate(changes)"))
+        let tests = GeneratorTemplates.inputTests(appName: "Probe", name: "Todo", pluralName: "Todos",
+                                                   fields: fields, modelChangesets: false)
+        #expect(tests.contains("TodosContext.validate(changes)"))
+    }
+
+    @Test("The model rules name only required scalar text fields")
+    func requiredChangesetFields() throws {
+        let fields = try FieldParser.parse(["title:string", "body:text", "tags:string[]", "memo:text?", "done:bool"])
+        let context = GeneratorTemplates.contextTemplate(name: "Todo", pluralName: "Todos", fields: fields)
+        #expect(context.contains(#".validateRequired(\.title, \.body)"#))
+        let optional = GeneratorTemplates.contextTemplate(name: "Todo", pluralName: "Todos", fields: Array(fields.dropFirst(2)))
+        #expect(!optional.contains("validateRequired"))
+        let tests = GeneratorTemplates.inputTests(appName: "Probe", name: "Todo", pluralName: "Todos", fields: fields)
+        #expect(tests.contains("TodosContext.changeset(changes).requireValid()"))
     }
 
     @Test("Generated resources route to controllers and permit only their input fields")
@@ -338,7 +381,7 @@ struct GeneratorContractTests {
         let page = LiveTemplates.livePage(name: "Todo", pluralName: "Todos", scopeKey: "user_id")
         #expect(page.contains("guard context.todos.owner == state.userID else { throw LiveError.unauthorized }"))
         #expect(page.contains("FormValues(values).decode(TodosContext.permitted)"))
-        #expect(page.contains("TodosContext.validate(changes)"))
+        #expect(page.contains("TodosContext.changeset(changes).requireValid()"))
         #expect(page.contains("context.delete(id)"))
         #expect(!LiveTemplates.livePage(name: "Todo", pluralName: "Todos", scopeKey: nil).contains("userID"))
         let template = LiveTemplates.liveTemplate(name: "Todo", pluralName: "Todos", fields: fields)
@@ -415,6 +458,9 @@ struct GeneratorContractTests {
         #expect(controller.contains(#"logger.error("Password reset email not sent", metadata: ["error": "\(error)"])"#))
         #expect(controller.components(separatedBy: "logger.").count == 2 && !controller.contains("print("))
         let context = AuthTemplates.authHelper()
+        #expect(context.contains("transaction.save(user)"))
+        #expect(context.contains("repo.save(Self.changingEmail"))
+        #expect(context.contains("ValidationErrors(writeError: error)"))
         #expect(context.contains("static let resetLifetime: TimeInterval = 60 * 60"))
         #expect(context.contains("record.token = Auth.sha256Hex(token)"))
         #expect(context.contains("sentTo: user.email"))

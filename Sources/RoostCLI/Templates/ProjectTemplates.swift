@@ -62,7 +62,10 @@ enum ProjectTemplates {
         // Set this only when developing the framework repositories together.
         let ecosystem = ProcessInfo.processInfo.environment["ROOST_ECOSYSTEM_PATH"]
         let frameworkPath = ProcessInfo.processInfo.environment["ROOST_FRAMEWORK_PATH"]
-            ?? ecosystem.map { "\\($0)/Roost" }
+            ?? ecosystem.map { root in
+                let checkout = "\\(root)/swift-roost"
+                return FileManager.default.fileExists(atPath: "\\(checkout)/Package.swift") ? checkout : "\\(root)/Roost"
+            }
         let frameworkDependency: Package.Dependency = frameworkPath.map {
             .package(name: "swift-roost", path: $0)
         } ?? .package(url: "https://github.com/roost-framework/swift-roost", from: "\(RoostCLI.frameworkVersion)")

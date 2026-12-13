@@ -745,8 +745,24 @@ enum AuthTemplates {
 
     // MARK: - Accounts context
 
-    static func authHelper() -> String {
-        #"""
+    static func authHelper(modelChangesets: Bool = true) -> String {
+        let changeset = modelChangesets ? "ModelChangeset" : "Spectro::Changeset"
+        let registrationFailure = modelChangesets ? """
+            catch {
+                        guard let errors = ValidationErrors(writeError: error) else { throw error }
+                        throw errors
+                    }
+            """ : """
+            catch let error as SpectroError {
+                        guard let message = error.fieldErrors?.errors["email"]?.first else { throw error }
+                        errors.add(field: "email", message)
+                        throw errors
+                    }
+            """
+        let conflict = modelChangesets
+            ? "ValidationErrors where !error[\"email\"].isEmpty"
+            : "SpectroError where error.fieldErrors?.errors[\"email\"] != nil"
+        return #"""
         import Roost
 
         /// The fields the registration and login forms submit. Other fields are ignored.
@@ -773,19 +789,15 @@ enum AuthTemplates {
                 do {
                     return try await repo.transaction { transaction in
                         let user = Self.changingEmail(to: email).putChange(\.hashedPassword, hash)
-                        let created = try await transaction.insert(user)
+                        let created = try await transaction.\#(modelChangesets ? "save" : "insert")(user)
                         try await Self.store(token: token, userId: created.id, in: transaction)
                         return (created, token)
                     }
-                } catch let error as SpectroError {
-                    guard let message = error.fieldErrors?.errors["email"]?.first else { throw error }
-                    errors.add(field: "email", message)
-                    throw errors
-                }
+                } \#(registrationFailure)
             }
 
-            private static func changingEmail(to email: String, on user: User? = nil) -> Spectro::Changeset<User> {
-                Spectro::Changeset(data: user).putChange(\.email, email)
+            private static func changingEmail(to email: String, on user: User? = nil) -> \#(changeset)<User> {
+                \#(changeset)(data: user).putChange(\.email, email)
                     .uniqueConstraint(\.email, name: "users_email_key", message: "Email is already taken")
             }
 
@@ -906,8 +918,8 @@ enum AuthTemplates {
                     parameters: [user.id.toPostgresData()])
                 guard !deleted.isEmpty else { return false }
                 do {
-                    _ = try await repo.update(Self.changingEmail(to: email, on: user).putChange(\.confirmedAt, Date()))
-                } catch let error as SpectroError where error.fieldErrors?.errors["email"] != nil {
+                    _ = try await repo.\#(modelChangesets ? "save" : "update")(Self.changingEmail(to: email, on: user).putChange(\.confirmedAt, Date()))
+                } catch let error as \#(conflict) {
                     return false
                 }
                 return true

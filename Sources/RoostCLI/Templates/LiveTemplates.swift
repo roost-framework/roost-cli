@@ -5,7 +5,7 @@ import Foundation
 /// to it when JavaScript is unavailable.
 enum LiveTemplates {
     /// The `LivePage` for the index: the list, a create form validated as you type, and delete.
-    static func livePage(name: String, pluralName: String, scopeKey: String?) -> String {
+    static func livePage(name: String, pluralName: String, scopeKey: String?, modelChangesets: Bool = true) -> String {
         let plural = toLowerFirst(pluralName)
         let context = "\(pluralName)Context"
         let scoped = scopeKey != nil
@@ -62,7 +62,7 @@ enum LiveTemplates {
                             next.\(plural) = try await context.list()
                             next.form = FormValues([:])
                         } else {
-                            _ = try await \(context).validate(changes)
+                            \(GeneratorTemplates.preview(context: context, modelChangesets: modelChangesets))
                             next.form = FormValues(values)
                         }
                     } catch let errors as ValidationErrors {
