@@ -5,6 +5,9 @@
 New applications use Roost 4.1.0, whose `RoostMigrations` plugin lists their
 migrations from `Migrations/`.
 
+- `roost server` and `roost build --watch` check for edits every 200 ms
+  and group saves for 100 ms before rebuilding. Renames during that
+  interval now report both paths.
 - New apps list their migrations with swift-roost's `RoostMigrations` plugin:
   `var migrations: MigrationRegistry? { .discovered }` in App.swift. The
   generators only write the migration's file, named after its ID, and leave

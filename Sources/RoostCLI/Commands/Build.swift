@@ -151,8 +151,7 @@ struct Build: AsyncParsableCommand {
 
         let watcher = FileWatcher(
             paths: [sourcesDir],
-            extensions: ["swift", "esw", "hesw", "heex"],
-            debounceInterval: 0.3
+            extensions: ["swift", "esw", "hesw", "heex"]
         ) { changedFiles in
             let names = changedFiles.map { $0.replacingOccurrences(of: cwd + "/", with: "") }
             RoostUI.log("\(names.count == 1 ? names[0] : "\(names.count) files") changed. Rebuilding \(appName)...")

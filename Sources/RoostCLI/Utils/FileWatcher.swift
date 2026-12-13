@@ -1,74 +1,41 @@
 import Foundation
 
 /// Watches directories for file changes using polling.
-final class FileWatcher: @unchecked Sendable {
+final class FileWatcher {
     /// Directories to watch recursively
     private let watchPaths: [String]
     /// File extensions to monitor
     private let extensions: Set<String>
-    /// Debounce interval in seconds
-    private let debounceInterval: TimeInterval
     /// Callback when changes detected
     private let onChange: ([String]) -> Void
 
-    /// Tracks last known modification times
-    private var knownFiles: [String: Date] = [:]
     private var running = true
 
     init(
         paths: [String],
         extensions: Set<String>,
-        debounceInterval: TimeInterval = 0.3,
         onChange: @escaping ([String]) -> Void
     ) {
         self.watchPaths = paths
         self.extensions = extensions
-        self.debounceInterval = debounceInterval
         self.onChange = onChange
     }
 
-    /// Start polling loop (blocks the calling thread).
-    func start() {
-        // Build initial snapshot
-        knownFiles = scanAll()
-
+    /// Scan once more after the first edit so a burst of saves triggers one build.
+    func start(wait: (TimeInterval) -> Void = Thread.sleep(forTimeInterval:)) {
+        var previous = scanAll()
         while running {
-            Thread.sleep(forTimeInterval: 0.5)
+            wait(0.2)
+            guard running, scanAll() != previous else { continue }
+
+            wait(0.1)
             guard running else { break }
-
             let current = scanAll()
-            var changed: [String] = []
-
-            for (path, modDate) in current {
-                if let known = knownFiles[path] {
-                    if modDate > known {
-                        changed.append(path)
-                    }
-                } else {
-                    // New file
-                    changed.append(path)
-                }
-            }
-
-            changed.append(contentsOf: knownFiles.keys.filter { current[$0] == nil })
-
-            if !changed.isEmpty {
-                // Debounce: wait then re-scan to collect burst of saves
-                Thread.sleep(forTimeInterval: debounceInterval)
-                let afterDebounce = scanAll()
-                var allChanged: [String] = changed
-
-                for (path, modDate) in afterDebounce {
-                    if let prev = current[path], modDate > prev, !allChanged.contains(path) {
-                        allChanged.append(path)
-                    }
-                }
-
-                knownFiles = afterDebounce
-                onChange(allChanged)
-            } else {
-                knownFiles = current
-            }
+            // Include additions, removals and replacements with an older timestamp,
+            // even if they happened during the wait.
+            let changed = Set(previous.keys).union(current.keys).filter { previous[$0] != current[$0] }
+            previous = current
+            if !changed.isEmpty { onChange(changed.sorted()) }
         }
     }
 
