@@ -100,9 +100,11 @@ struct Build: AsyncParsableCommand {
         let processManager = ProcessManager()
 
         // Before the SIGINT handler, so Ctrl+C still stops a slow container start.
-        try DevDatabase.start(root: root, appName: appName)
+        let defaults = try DevelopmentEnvironment.read(root: root)
+        let environment = ProcessInfo.processInfo.environment.merging(defaults) { inherited, _ in inherited }
+        try DevDatabase.start(root: root, appName: appName, environment: environment)
 
-        let explicitPort = self.port ?? ProcessInfo.processInfo.environment["ROOST_PORT"].flatMap(Int.init)
+        let explicitPort = self.port ?? environment["ROOST_PORT"].flatMap(Int.init)
         let port = explicitPort ?? Self.freePort(from: 8080)
         if port != explicitPort ?? 8080 {
             RoostUI.log("Port 8080 is in use; using \(port).", .warning)
@@ -139,7 +141,7 @@ struct Build: AsyncParsableCommand {
         if build.succeeded {
             if let count = build.count { RoostUI.log("Built with \(count).", .warning) }
             if let tailwind { processManager.startTailwind(binary: tailwind, cwd: cwd) }
-            processManager.startServer(binary: binaryPath, port: port, cwd: root)
+            processManager.startServer(binary: binaryPath, port: port, cwd: root, defaults: defaults)
             RoostUI.log("Serving \(appName) at \(RoostUI.paint(.info, "http://127.0.0.1:\(port)")). Watching Sources/ for changes; Ctrl+C stops.")
         } else {
             RoostUI.log("\(Self.failure(build)) Fix it and save: roost rebuilds and starts the server.", .danger)
@@ -161,7 +163,7 @@ struct Build: AsyncParsableCommand {
 
             if rebuild.succeeded {
                 processManager.stopServer()
-                processManager.startServer(binary: binaryPath, port: port, cwd: root)
+                processManager.startServer(binary: binaryPath, port: port, cwd: root, defaults: defaults)
                 RoostUI.log("\(Self.completion(rebuild, appName: appName, seconds: rebuildDuration)) Server restarted.", .success)
             } else {
                 RoostUI.log(

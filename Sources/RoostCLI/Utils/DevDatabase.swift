@@ -14,9 +14,8 @@ enum DevDatabase {
     /// Apps without migrations get no container. An explicit `DB_HOST`, or a
     /// `DATABASE_URL` the app reads, means the developer runs their own database,
     /// so it is left alone.
-    static func start(root: String, appName: String) throws {
+    static func start(root: String, appName: String, environment: [String: String] = ProcessInfo.processInfo.environment) throws {
         guard ProjectDiscovery.hasMigrations(root: root, appName: appName) else { return }
-        let environment = ProcessInfo.processInfo.environment
         if let host = environment["DB_HOST"] {
             RoostUI.log("DB_HOST is set; using the Postgres at \(host).")
             return
@@ -25,7 +24,7 @@ enum DevDatabase {
             RoostUI.log("DATABASE_URL is set; using that database.")
             return
         }
-        guard let runtime = environment["ROOST_CONTAINER_RUNTIME"] ?? installedRuntime() else {
+        guard let runtime = ProcessInfo.processInfo.environment["ROOST_CONTAINER_RUNTIME"] ?? installedRuntime() else {
             RoostUI.log("Install Apple's container or Docker to run Postgres in a container. Using localhost:5432.")
             return
         }

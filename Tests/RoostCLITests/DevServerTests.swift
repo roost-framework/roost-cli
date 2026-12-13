@@ -78,6 +78,8 @@ struct AppCommandTests {
     @Test("The image holds the binary's resource bundles, where a migration registry reads bundled SQL, and Sources/Migrations")
     func dockerfilePayload() {
         let dockerfile = DockerfileTemplates.dockerfile(appName: "TodoApp")
+        #expect(dockerfile.components(separatedBy: "--mount=type=cache,id=TodoApp-swift63,target=/app/.build,sharing=locked").count == 3)
+        #expect(DockerfileTemplates.dockerignore().contains(".env.*"))
         #expect(dockerfile.contains(#"find "$bin" -maxdepth 1 -name '*.resources' -exec cp -a {} /release/ \; && \"#))
         #expect(dockerfile.contains("if [ -d Sources/Migrations ]; then cp -a Sources/Migrations/. /release/Sources/Migrations/; fi"))
     }
@@ -104,5 +106,54 @@ struct AppCommandTests {
         #expect(!isVersion("2.4.0", olderThan: "2.4.0"))
         #expect(!isVersion("2.10.0", olderThan: "2.4.0"))
         #expect(!isVersion("3.0", olderThan: "2.4.0"))
+    }
+}
+
+extension DevServerTests {
+    @Test func developmentDefaultsAreLiteralAndDoNotDiscloseInvalidLines() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        #expect(try DevelopmentEnvironment.read(root: root.path).isEmpty)
+        let file = root.appendingPathComponent(".env.development")
+        try "# local\r\n\r\nROOST_EXAMPLE_TEST=a=b#c$HOME\r\nPATH=wrong\r\nROOST_EMPTY_TEST=\r\n"
+            .write(to: file, atomically: true, encoding: .utf8)
+        let values = try DevelopmentEnvironment.read(root: root.path)
+        #expect(values["ROOST_EXAMPLE_TEST"] == "a=b#c$HOME")
+        #expect(values["ROOST_EMPTY_TEST"] == "")
+        #expect(values["PATH"] == nil)
+        try "# comment\n\nBAD KEY=secret".write(to: file, atomically: true, encoding: .utf8)
+        #expect {
+            try DevelopmentEnvironment.read(root: root.path)
+        } throws: { error in
+            let message = String(describing: error)
+            return message.contains("line 3") && !message.contains("secret")
+        }
+    }
+
+    @Test func tailwindPreservesTheLayoutAndEditedCSSOnRepeatedSetup() async throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        let files = FileManager.default
+        defer { try? files.removeItem(at: root) }
+        for directory in ["Sources/Shop/Views", ".build", "Public/css"] {
+            try files.createDirectory(at: root.appendingPathComponent(directory), withIntermediateDirectories: true)
+        }
+        let layout = root.appendingPathComponent("Sources/Shop/Views/layout.esw")
+        let css = root.appendingPathComponent("Public/css/input.css")
+        let original = ProjectTemplates.layoutESW(appName: "Shop", cssMode: .pico) + "<!-- custom -->"
+        try original.write(to: layout, atomically: true, encoding: .utf8)
+        try "a { color: red }".write(to: root.appendingPathComponent("Public/css/app.css"), atomically: true, encoding: .utf8)
+        #expect(files.createFile(atPath: root.path + "/.build/tailwindcss", contents: Data(), attributes: [.posixPermissions: 0o755]))
+        try await SetupTailwind.install(in: root.path, appName: "Shop")
+        let result = try String(contentsOf: layout, encoding: .utf8)
+        #expect(!result.contains("pico.min.css"))
+        #expect(result.contains("<!-- custom -->"))
+        #expect(result.components(separatedBy: "/css/app.css").count == 2)
+        let source = try String(contentsOf: css, encoding: .utf8)
+        #expect(source.contains("tailwindcss") && source.contains("a { color: red }"))
+        try "edited".write(to: css, atomically: true, encoding: .utf8)
+        try await SetupTailwind.install(in: root.path, appName: "Shop")
+        #expect(try String(contentsOf: layout, encoding: .utf8) == result)
+        #expect(try String(contentsOf: css, encoding: .utf8) == "edited")
     }
 }

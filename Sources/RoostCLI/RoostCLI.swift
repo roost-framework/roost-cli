@@ -13,6 +13,7 @@ struct RoostCLI: AsyncParsableCommand {
         version: version,
         subcommands: [
             New.self,
+            Setup.self,
             Gen.self,
             Migrate.self,
             DB.self,

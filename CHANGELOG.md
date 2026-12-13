@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- `roost setup tailwind` installs Tailwind in an existing ESW project.
+- `roost server` and `roost build --watch` read project defaults from
+  `.env.development`. Exported variables take precedence.
+- Live forms wait 300 ms, hide errors on untouched fields while typing and
+  show all errors on submit. Generated tests check links and redirects.
+- Generated Dockerfiles share a locked SwiftPM build cache between builds
+  and exclude local environment files from the build context.
+
 ## 3.10.0 — 2026-12-13
 
 New applications use Roost 4.0.0 with Nexus 3, Spectro 4.2 and ESW 1.16.

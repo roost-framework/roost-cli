@@ -8,15 +8,16 @@ enum DockerfileTemplates {
     /// bundled SQL, `Public/`, and `Sources/Migrations/` for an app without a registry.
     static func dockerfile(appName: String) -> String {
         return """
+        # syntax=docker/dockerfile:1
         # Build stage
         FROM swift:6.3.3-noble AS build
         RUN apt-get update && apt-get install -y --no-install-recommends zlib1g-dev && \\
             rm -rf /var/lib/apt/lists/*
         WORKDIR /app
         COPY Package.* ./
-        RUN swift package resolve
+        RUN --mount=type=cache,id=\(appName)-swift63,target=/app/.build,sharing=locked swift package resolve
         COPY . .
-        RUN swift build -c release --product \(appName) && \\
+        RUN --mount=type=cache,id=\(appName)-swift63,target=/app/.build,sharing=locked swift build -c release --product \(appName) && \\
             bin="$(swift build -c release --show-bin-path)" && \\
             mkdir -p /release/Public /release/Sources/Migrations && \\
             cp "$bin/\(appName)" /release/app && \\
@@ -45,6 +46,8 @@ enum DockerfileTemplates {
         .build/
         .swiftpm/
         .git/
+        .env
+        .env.*
         *.xcodeproj
         DerivedData/
         """

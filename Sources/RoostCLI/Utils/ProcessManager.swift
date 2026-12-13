@@ -26,7 +26,7 @@ final class ProcessManager: @unchecked Sendable {
     private struct BinaryPathError: Error {}
 
     /// Start the server binary.
-    func startServer(binary: String, port: Int?, cwd: String? = nil) {
+    func startServer(binary: String, port: Int?, cwd: String? = nil, defaults: [String: String] = [:]) {
         let process = Process()
         process.executableURL = URL(fileURLWithPath: binary)
         // On a terminal with colours, the server's lines are coloured on their way through.
@@ -36,11 +36,9 @@ final class ProcessManager: @unchecked Sendable {
         terminal?.readLines { print(ServerLog.format($0, paint: RoostUI.paint)) }
         if let cwd { process.currentDirectoryURL = URL(fileURLWithPath: cwd) }
 
-        if let port {
-            var environment = ProcessInfo.processInfo.environment
-            environment["ROOST_PORT"] = String(port)
-            process.environment = environment
-        }
+        var environment = ProcessInfo.processInfo.environment.merging(defaults) { inherited, _ in inherited }
+        if let port { environment["ROOST_PORT"] = String(port) }
+        process.environment = environment
 
         do {
             try process.run()

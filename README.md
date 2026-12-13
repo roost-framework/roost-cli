@@ -191,6 +191,54 @@ Run `roost <command> --help` for options. The
 [framework documentation](https://github.com/roost-framework/swift-roost#readme)
 covers the generated code and the full workflow.
 
+## Development defaults
+
+On the development branch, `roost server` and `roost build --watch` read
+`.env.development` at the project root on startup. Restart after editing.
+For example, commit these non-secret defaults for the team.
+
+```text
+# Mailpit on a developer machine
+ROOST_SMTP_URL=smtp://127.0.0.1:1025
+ROOST_PORT=8081
+```
+
+Use one `KEY=value` per line. Values are literal, including quotes, `#` and
+`$`. The shell environment wins, and `--port` overrides both. Keep secrets
+outside this file. The CLI passes defaults to the server and checks
+`DB_HOST` and `DATABASE_URL` before starting development Postgres. Separate
+`roost db` and `roost migrate` commands use the shell environment, so export
+shared database settings there. Generated Docker contexts exclude `.env.*`.
+
+## Add Tailwind to an existing app
+
+Run `roost setup tailwind` in the project. It downloads the same standalone
+Tailwind CLI as `roost new --tailwind`, creates `Public/css/input.css` if
+missing, and switches the generated layout from Pico to `/css/app.css`.
+The first setup copies custom styles from `app.css` into a new input file.
+An existing input file is preserved. Review custom Pico links and keep
+your edits in the input file. `roost build` and `roost server` regenerate
+`app.css`. Repeat setup to restore the executable after deleting `.build`.
+
+Before building a Docker image, compile Tailwind so `Public/css/app.css` is
+current. Use BuildKit for the generated Dockerfile. Package resolution and
+the release build mount the same locked `/app/.build` cache. The build copies
+the binary, bundles and public files into `/release` while the mount exists.
+A clean builder has to compile the dependencies once.
+
+## Check generated links and forms
+
+`roost gen live` waits 300 ms before validating a change. It shows errors
+only on fields the user has touched, then checks every field on submit.
+ESW's default for a hand-written form remains 150 ms.
+
+`roost new`, `gen auth` and `gen live` include `app.unroutedLinks(in:)`
+checks. Run them with `swift test` against the test database after setup.
+The helper checks links, form methods and redirects in the responses the
+test visits. Add checks for populated rows and custom navigation. For a
+scoped page without generated auth helpers, the test checks the sign-in
+redirect. Add the app's own sign-in fixture to check the private page.
+
 ## Model changesets
 
 For a generated resource, edit the context's `permitted` list to control what

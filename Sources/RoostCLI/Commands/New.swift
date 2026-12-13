@@ -171,7 +171,7 @@ struct New: AsyncParsableCommand {
             case .pico:
                 try await setupPicoCSS(in: projectDir, color: resolvedColor)
             case .tailwind:
-                try await setupTailwindCSS(in: projectDir)
+                try await SetupTailwind.install(in: projectDir, appName: appName, newProject: true)
             case .none:
                 break
             }
@@ -209,7 +209,7 @@ struct New: AsyncParsableCommand {
 
     /// Downloads `url` to `destination` under a progress step, and prints `  create  <path>`.
     /// A failed download is reported with how to finish it by hand.
-    private func download(_ name: String, from url: URL, to destination: String, as path: String, manually: [TerminalText] = []) async -> Bool {
+    static func download(_ name: String, from url: URL, to destination: String, as path: String, manually: [TerminalText] = []) async -> Bool {
         do {
             try await RoostUI.status.progressStep(
                 message: "Downloading \(name)", successMessage: "Downloaded \(name)",
@@ -235,36 +235,13 @@ struct New: AsyncParsableCommand {
         let picoURL = URL(string: "https://cdn.jsdelivr.net/npm/@picocss/pico@2/css/\(picoFileName)")!
         let picoDestination = (projectDir as NSString).appendingPathComponent("Public/css/pico.min.css")
 
-        _ = await download("Pico CSS (\(color))", from: picoURL, to: picoDestination, as: "Public/css/pico.min.css")
+        _ = await Self.download("Pico CSS (\(color))", from: picoURL, to: picoDestination, as: "Public/css/pico.min.css")
 
         // Create app.css
         try FileCreator.create(
             at: "Public/css/app.css",
             in: projectDir,
             content: ProjectTemplates.picoAppCSS
-        )
-    }
-
-    // MARK: - Tailwind CSS Setup
-
-    private func setupTailwindCSS(in projectDir: String) async throws {
-        // Download Tailwind binary
-        let binaryName = Platform.tailwindBinaryName
-        let tailwindURL = URL(
-            string: "https://github.com/tailwindlabs/tailwindcss/releases/download/\(Platform.tailwindVersion)/\(binaryName)"
-        )!
-        let tailwindDestination = (projectDir as NSString).appendingPathComponent(".build/tailwindcss")
-
-        if await download("the Tailwind CSS CLI", from: tailwindURL, to: tailwindDestination, as: ".build/tailwindcss",
-                          manually: ["then make it executable"]) {
-            try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: tailwindDestination)
-        }
-
-        // Tailwind v4 is configured in CSS and detects template sources itself.
-        try FileCreator.create(
-            at: "Public/css/input.css",
-            in: projectDir,
-            content: ProjectTemplates.tailwindInputCSS
         )
     }
 }
