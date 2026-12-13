@@ -4,6 +4,21 @@ import Testing
 
 @Suite("Dev server")
 struct DevServerTests {
+    @Test("The default build shares SwiftPM's output, explicit engines keep their own directory")
+    func buildSystem() throws {
+        let standard = try Build.parse([])
+        #expect(SwiftBuild(system: standard.buildSystem).arguments == ["swift", "build"])
+        for system in ["native", "swiftbuild"] {
+            let server = try Server.parse(["--build-system", system])
+            let watch = try Build.parse(["--watch", "--build-system", system])
+            #expect(server.buildSystem == watch.buildSystem)
+            #expect(SwiftBuild(system: server.buildSystem).arguments == [
+                "swift", "build", "--build-system", system, "--scratch-path", ".build/roost-\(system)",
+            ])
+        }
+        #expect(throws: (any Error).self) { try Server.parse(["--build-system", "unknown"]) }
+    }
+
     /// Listens on a port the system picks and never accepts, which the kernel still
     /// completes connections for. Close the returned socket.
     private func listener() throws -> (fd: Int32, port: Int) {
