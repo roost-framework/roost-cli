@@ -20,7 +20,8 @@ struct SessionPlan: Equatable {
         }
         let data = scratch + "/out/Intermediates.noindex/XCBuildData"
         let ids = try String(contentsOfFile: data + "/prior-build-descriptions.txt", encoding: .utf8)
-        guard let id = ids.split(separator: "\n").last, id.count == 32, id.allSatisfy(\.isHexDigit) else {
+        // Swift Build uses 32 hex digits on macOS and 64 on Linux.
+        guard let id = ids.split(separator: "\n").last, [32, 64].contains(id.count), id.allSatisfy(\.isHexDigit) else {
             throw Invalid()
         }
         let plan = "\(data)/\(id).xcbuilddata"

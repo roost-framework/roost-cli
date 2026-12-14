@@ -1,38 +1,29 @@
-# Reusing a Swift Build session
+# Persistent development builds
 
-The experimental `--persistent-build` flag keeps Swift Build alive between
-edits. The helper is a standalone package so the CLI and generated apps keep
-their Swift 6.3 compatibility.
+`roost server` and `roost build --watch` keep Swift Build alive between
+edits by default. The installed `roost` executable runs the service in a
+child process. No additional program or configuration is required.
 
-## Try it in an app
+The CLI chooses the Swift Build revision for its compiler at build time.
+It reuses the plan on macOS 15+ and Linux when the running Swift toolchain
+matches that revision. Swift 6.4.0 and 6.4.1 each have their own revision.
+6.4.2 and 6.4.3 share one. Building the CLI on Linux without SQLite or
+ncurses development headers, or using Swift 6.3, keeps regular SwiftPM builds.
 
-Use macOS 15 or later and the Swift.org Swift 6.4.0 release toolchain.
-From the `roost-cli` checkout, build the CLI and helper once, then start
-the server in your app.
+## How to tell which path is active
 
-```sh
-swift build --product roost
-swift build --package-path Experiments/SwiftBuildSession --force-resolved-versions -c release
-export PATH="$PWD/.build/debug:$PATH"
-cd /path/to/your/app
-roost server --persistent-build
-```
-
-`roost build --watch --persistent-build` does the same thing. The CLI finds
-the helper in its checkout or beside the `roost` executable. Look for
-`Persistent Swift Build session ready.` in the startup log.
-
+Look for `Persistent Swift Build session ready.` in the startup log.
 The first launch builds the app and its dependencies in `.build/roost/session`.
 Allow a few GB for this separate cache. It leaves the usual app binary and
-build stamp available to migrations and tests. Starting a second server,
-using `--verbose`, selecting another toolchain or missing the helper selects
-the normal SwiftPM path.
+build stamp available to migrations and tests. Use `roost server --migrate`
+to migrate and serve with a single build. Starting a second server,
+using `--verbose` or passing `--no-persistent-build` selects regular SwiftPM.
 
 Swift and ESW saves under `Sources/` trigger a build. The server also watches
 local sources selected with `ROOST_FRAMEWORK_PATH`, `ROOST_ECOSYSTEM_PATH`
 and `ROOST_ESW_PATH`. Each rebuild checks the saved plan against the app
 and local package inputs. Adding or removing files requires another SwiftPM
-build. A compiler error leaves the previous server running. If the helper
+build. A compiler error leaves the previous server running. If the service
 exits, the CLI retries through SwiftPM and keeps using SwiftPM until restart.
 
 Restart the server after changing the toolchain, environment or package
@@ -41,7 +32,7 @@ plugins whose inputs are outside the tracked directories.
 
 ## Run the benchmark
 
-Use macOS, the Swift.org Swift 6.4.0 release toolchain and Python 3.9 or newer.
+Use a supported Swift 6.4 release and Python 3.9 or newer.
 From `roost-cli`, with `swift-roost` checked out beside it, run
 
 ```sh
@@ -54,7 +45,7 @@ reverted. The script archives the framework's committed `HEAD` into a temporary
 directory, points its example at that copy and uses published companion packages.
 It needs several GB of temporary space. It runs without a browser or database.
 
-The first run also builds Swift Build from source in release mode. That took
+The first run also builds the CLI with Swift Build from source in release mode. That took
 about 3½ minutes here. The script reports warm-up separately and excludes
 dependency resolution, initial builds and worker startup from the medians.
 
@@ -86,7 +77,8 @@ Swift 6.4.0, `swift-roost` at `dfb3df7` and `roost-cli` at `1c3e016`.
 | Framework, unchanged | 3.307 | 0.057 |
 | Framework, Swift controller | 4.418 | 1.165 |
 
-A separate end-to-end check compared `./dev` with `./dev --persistent-build`
+Before sessions became the default, a separate end-to-end check compared
+`./dev` with `./dev --persistent-build`
 using the local debug CLI, the sibling framework, a disposable PostgreSQL
 database and headless Chrome. Each run alternated four edits to the login
 page title with four edits to the layout's skip link. From saving the file
@@ -96,10 +88,9 @@ reproduces the build timings.
 
 ## Limits
 
-- The worker reads SwiftPM's internal `.build/manifest.pif`,
+- The worker reads SwiftPM's internal `manifest.pif`,
   `prior-build-descriptions.txt` and `build-request.json`. Their format and
-  location can change. The toolchain check and dependency pins deliberately
-  limit this experiment to the tested release.
+  location can change. The CLI checks the toolchain before using them.
 - The driver discards the session when files appear or disappear under
   `Sources`, or when it detects changes to manifests, the lockfile, plugins
   or other resources. A new Swift file was silently skipped without this check.

@@ -2,18 +2,18 @@
 
 ## Unreleased
 
-- `roost server --persistent-build` and `roost build --watch --persistent-build`
-  can keep Swift Build alive between edits on macOS with Swift 6.4.0.
-  The experimental helper builds in isolation and falls back to SwiftPM
-  when the saved plan changes or the helper is unavailable.
-- `roost server` and `roost build --watch` check for edits every 200 ms
-  and group saves for 100 ms before rebuilding. Renames during that
-  interval now report both paths. Saving identical contents skips the
-  rebuild and restart unless the previous build failed. Saves during the
-  initial build are picked up when it finishes.
-- The development server reuses the app built by a previous roost command
-  when its sources and dependencies are unchanged. Local package checkouts
-  and `--verbose` still go through SwiftPM on startup.
+- `roost server` and `roost build --watch` automatically reuse Swift Build
+  sessions on compatible Swift 6.4 installations. The CLI includes the build
+  service and falls back to regular SwiftPM builds when needed. Use
+  `--no-persistent-build` to opt out.
+- `roost server --migrate` runs pending migrations once with the server
+  executable before starting the app.
+- The watcher checks for edits every 200 ms, groups saves for 100 ms and
+  picks up saves made during the initial build. Identical saves skip the
+  restart unless the previous build failed.
+- With regular SwiftPM builds the development server can reuse a previous
+  roost build when inputs are unchanged. Local checkouts and `--verbose`
+  still go through SwiftPM on startup.
 
 ## 3.11.0 — 2026-12-13
 

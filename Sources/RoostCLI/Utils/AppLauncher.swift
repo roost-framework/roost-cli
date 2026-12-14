@@ -209,7 +209,9 @@ enum AppLauncher {
             sigemptyset(&emptyMask)
             pthread_sigmask(SIG_SETMASK, &emptyMask, &previousMask)
             defer { pthread_sigmask(SIG_SETMASK, &previousMask, nil) }
-            try process.run()
+            // Select Foundation's synchronous overload while this thread's signal mask is active.
+            let start: () throws -> Void = process.run
+            try start()
         }
         signals.started()
         await whileRunning?(process)

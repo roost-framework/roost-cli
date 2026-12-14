@@ -65,7 +65,7 @@ class Session:
             raise RuntimeError(f"Unexpected SwiftPM plan in {request}")
         self.snapshot = inputs(self.root)
         self.process = subprocess.Popen(
-            [self.worker, self.toolchain, cache / "manifest.pif", request],
+            [self.worker, "--roost-build-session", self.toolchain, cache / "manifest.pif", request],
             cwd=self.root, env=self.env, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
             stderr=self.errors, text=True,
         )
@@ -161,7 +161,7 @@ def run(repo, worker, toolchain, count):
         with tempfile.TemporaryFile(mode="w+") as errors:
             session = Session(worker, toolchain, root, ["swift", "build", *command], environment, errors)
             try:
-                measure(session, edits, root / ".build/out/Products/Debug" / artifact, count)
+                measure(session, edits, root / ".build/debug" / artifact, count)
                 validate(session, edits[1][1])
             finally:
                 session.close()
@@ -175,12 +175,13 @@ def main():
     if args.samples < 2 or args.samples % 2:
         parser.error("--samples must be even and at least 2")
     info = json.loads(subprocess.check_output(["swift", "-print-target-info"]))
-    if info.get("swiftCompilerTag") != "swift-6.4.0-RELEASE" or info["target"]["platform"] != "macosx":
-        parser.error("This experiment is pinned to Swift 6.4.0 on macOS")
+    tags = {f"swift-6.4.{patch}-RELEASE" for patch in range(4)}
+    if info.get("swiftCompilerTag") not in tags or info["target"]["platform"] not in {"macosx", "linux"}:
+        parser.error("Use a supported Swift 6.4 release on macOS or Linux")
     toolchain = Path(info["paths"]["runtimeResourcePath"]).parents[2]
-    worker = HERE / ".build/release/RoostBuildSession"
-    subprocess.run(["swift", "build", "--force-resolved-versions", "-c", "release", "--product", worker.name],
-                   cwd=HERE, check=True)
+    cli = HERE.parents[1]
+    worker = cli / ".build/release/roost"
+    subprocess.run(["swift", "build", "-c", "release", "--product", worker.name], cwd=cli, check=True)
     with tempfile.TemporaryDirectory(prefix="roost-benchmark-") as directory:
         repo = Path(directory).resolve() / "swift-roost"
         repo.mkdir()

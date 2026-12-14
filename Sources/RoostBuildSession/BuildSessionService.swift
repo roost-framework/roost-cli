@@ -15,20 +15,18 @@ private struct Delegate: SWBPlanningOperationDelegate {
     ) async throws -> SWBExternalToolResult { .deferred }
 }
 
-@main
-struct RoostBuildSession {
+package enum BuildSessionService {
     private static func write(_ message: String, to file: FileHandle = .standardOutput) {
         file.write(Data((message + "\n").utf8))
     }
 
-    static func main() async {
-        guard CommandLine.arguments.count == 4 else {
-            write("Usage: RoostBuildSession TOOLCHAIN MANIFEST.pif build-request.json", to: .standardError)
+    package static func main(arguments: [String]) async {
+        guard arguments.count == 3 else {
+            write("Invalid Swift Build session arguments.", to: .standardError)
             exit(2)
         }
-        let args = CommandLine.arguments
         do {
-            try await run(toolchain: args[1], manifest: args[2], file: URL(fileURLWithPath: args[3]))
+            try await run(toolchain: arguments[0], manifest: arguments[1], file: URL(fileURLWithPath: arguments[2]))
         } catch {
             write("Swift Build session failed: \(error)", to: .standardError)
             exit(1)
@@ -43,7 +41,8 @@ struct RoostBuildSession {
         let service = try await SWBBuildService(connectionMode: .inProcessStatic(swiftbuildServiceEntryPoint))
         do {
             let (result, diagnostics) = await service.createSession(
-                name: manifest, swiftToolchainPath: toolchain, resourceSearchPaths: [toolchain + "/usr/share/pm"],
+                name: manifest, swiftToolchainPath: toolchain,
+                resourceSearchPaths: [URL(fileURLWithPath: toolchain).appendingPathComponent("usr/share/pm").path],
                 cachePath: nil, inferiorProductsPath: nil, environment: nil
             )
             for diagnostic in diagnostics where diagnostic.kind == .error {

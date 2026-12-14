@@ -1,3 +1,4 @@
+import ArgumentParser
 import Foundation
 @preconcurrency import Noora
 
@@ -24,6 +25,23 @@ final class ProcessManager: @unchecked Sendable {
     }
 
     private struct BinaryPathError: Error {}
+
+    /// Use the exact binary about to be served. The normal shutdown handler
+    /// also stops it if the developer interrupts startup during migration.
+    func migrate(binary: String, root: String, environment: [String: String]) throws {
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: binary)
+        process.arguments = ["migrate", "up"]
+        process.currentDirectoryURL = URL(fileURLWithPath: root)
+        process.environment = environment.merging([MigrationLine.formatVariable: "text"]) { _, format in format }
+        fflush(nil)
+        try process.run()
+        serverProcess = process
+        defer { serverProcess = nil }
+        process.waitUntilExit()
+        guard process.terminationReason == .exit else { throw ExitCode.failure }
+        if process.terminationStatus != 0 { throw ExitCode(process.terminationStatus) }
+    }
 
     /// Start the server binary.
     func startServer(binary: String, port: Int?, cwd: String? = nil, defaults: [String: String] = [:]) {

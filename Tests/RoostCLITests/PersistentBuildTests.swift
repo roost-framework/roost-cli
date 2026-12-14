@@ -5,12 +5,18 @@ import Testing
 
 @Suite("Persistent development builds")
 struct PersistentBuildTests {
-    @Test("The session is opt-in and only valid when watching")
+    @Test("The session is automatic while watching and can be disabled")
     func arguments() throws {
-        #expect(try !Server.parse([]).persistentBuild)
-        #expect(try Server.parse(["--persistent-build"]).persistentBuild)
-        #expect(try Build.parse(["--watch", "--persistent-build"]).persistentBuild)
+        #expect(try Server.parse([]).persistentBuild == nil)
+        #expect(try Build.parse(["--watch"]).persistentBuild == nil)
+        #expect(try Server.parse(["--no-persistent-build"]).persistentBuild == false)
+        #expect(try Build.parse(["--watch", "--no-persistent-build"]).persistentBuild == false)
+        #expect(try Server.parse(["--persistent-build"]).persistentBuild == true)
+        #expect(try Build.parse(["--watch", "--persistent-build"]).persistentBuild == true)
         #expect(throws: (any Error).self) { try Build.parse(["--persistent-build"]) }
+        #expect(throws: (any Error).self) { try Build.parse(["--migrate"]) }
+        #expect(try !Server.parse([]).migrate)
+        #expect(try Server.parse(["--migrate"]).migrate)
     }
 
     private struct Fixture {
@@ -18,11 +24,12 @@ struct PersistentBuildTests {
         var scratch: String { root + "/.build/roost/session" }
         var framework: String { root + "/Framework" }
         var data: String { scratch + "/out/Intermediates.noindex/XCBuildData" }
-        let id = String(repeating: "a", count: 32)
+        let id: String
         var cached: String { data + "/\(id).xcbuilddata" }
         var request: String { cached + "/build-request.json" }
 
-        init() throws {
+        init(id: String = String(repeating: "a", count: 32)) throws {
+            self.id = id
             let workspace = """
                 {"object":{"dependencies":[{"state":{"name":"sourceControlCheckout"}},
                 {"state":{"name":"fileSystem","path":"\(framework)"}}]}}
@@ -82,6 +89,18 @@ struct PersistentBuildTests {
         #expect(try plan != app.plan())
     }
 
+    @Test("Accept both Swift Build description lengths and reject malformed IDs")
+    func descriptions() throws {
+        let app = try Fixture(id: String(repeating: "b", count: 64))
+        defer { app.remove() }
+        #expect(try app.plan().request == app.request)
+        let pointer = app.data + "/prior-build-descriptions.txt"
+        for id in ["", String(repeating: "c", count: 63), String(repeating: "z", count: 64)] {
+            try id.write(toFile: pointer, atomically: true, encoding: .utf8)
+            #expect(throws: SessionPlan.Invalid.self) { try app.plan() }
+        }
+    }
+
     @Test("An unknown request or missing description cannot be reused")
     func invalidCache() throws {
         let app = try Fixture()
@@ -98,7 +117,7 @@ struct PersistentBuildTests {
         let app = try Fixture()
         defer { app.remove() }
         func session() -> PersistentBuild? {
-            PersistentBuild(root: app.root, product: "App", helper: URL(fileURLWithPath: "/unused"), toolchain: "")
+            PersistentBuild(root: app.root, product: "App", cli: URL(fileURLWithPath: "/unused"), toolchain: "")
         }
         var owner = session()
         #expect(owner?.binaryPath.hasSuffix("/.build/roost/session/debug/App") == true)
@@ -107,12 +126,32 @@ struct PersistentBuildTests {
         #expect(session() != nil)
     }
 
+    @Test("Startup migrations use the server binary and propagate its failure")
+    func migrations() throws {
+        let app = try Fixture()
+        defer { app.remove() }
+        let binary = app.root + "/Probe"
+        try """
+            #!/bin/sh
+            test "$*" = "migrate up" || exit 1
+            test "$SPECTRO_MIGRATION_FORMAT" = text || exit 2
+            test "$DB_NAME" = example || exit 3
+            exit 27
+            """.write(toFile: binary, atomically: true, encoding: .utf8)
+        try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: binary)
+        #expect(throws: ExitCode(27)) {
+            try ProcessManager().migrate(binary: binary, root: app.root, environment: ["DB_NAME": "example"])
+        }
+    }
+
     @Test("The worker reports a source error once, accepts a fix and rejects an unexplained failure")
     func diagnostics() throws {
         let app = try Fixture()
         defer { app.remove() }
         let script = app.root + "/worker.sh"
         try """
+            #!/bin/sh
+            test "$1" = "--roost-build-session" || exit 1
             echo ready
             read -r command
             echo "\(app.root)/Sources/App/App.swift:1:1: error: invalid type" >&2
@@ -123,10 +162,11 @@ struct PersistentBuildTests {
             echo "missing build description" >&2
             echo failed
             """.write(toFile: script, atomically: true, encoding: .utf8)
+        try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: script)
         let errors = URL(fileURLWithPath: app.root + "/diagnostics")
         try Data().write(to: errors)
         let worker = try BuildWorker(
-            helper: URL(fileURLWithPath: "/bin/sh"), root: app.root, toolchain: script,
+            cli: URL(fileURLWithPath: script), root: app.root, toolchain: "/toolchain",
             plan: app.plan(), errors: FileHandle(forUpdating: errors)
         )
         let failure = try worker.build(root: app.root)

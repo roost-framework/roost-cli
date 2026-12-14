@@ -12,11 +12,15 @@ struct Build: AsyncParsableCommand {
     @Flag(name: .long, help: "Watch for file changes and rebuild automatically")
     var watch: Bool = false
 
-    @Flag(name: .long, help: "Experimental: reuse a Swift Build session with --watch (macOS, Swift 6.4.0).")
-    var persistentBuild: Bool = false
+    @Flag(name: .long, inversion: .prefixedNo, help: "Reuse Swift Build across edits when supported (default).")
+    var persistentBuild: Bool?
+
+    @Flag(name: .long, help: "Apply pending migrations once before serving.")
+    var migrate = false
 
     func validate() throws {
-        if persistentBuild && !watch { throw ValidationError("--persistent-build requires --watch.") }
+        if persistentBuild != nil && !watch { throw ValidationError("--persistent-build requires --watch.") }
+        if migrate && !watch { throw ValidationError("--migrate requires --watch.") }
     }
 
     @Option(name: .long, help: "Port to run the server on (watch mode only)")
@@ -110,12 +114,14 @@ struct Build: AsyncParsableCommand {
         let environment = ProcessInfo.processInfo.environment.merging(defaults) { inherited, _ in inherited }
         try DevDatabase.start(root: root, appName: appName, environment: environment)
 
-        let session = persistentBuild ? PersistentBuild.prepare(root: root, product: appName, verbose: verbose) : nil
+        let session = PersistentBuild.prepare(
+            root: root, product: appName, preference: persistentBuild, verbose: verbose
+        )
         let watcher = FileWatcher(
             paths: [(root as NSString).appendingPathComponent("Sources")] + (session?.extraWatchPaths ?? []),
             extensions: ["swift", "esw", "hesw", "heex"]
         )
-        let reuse = !persistentBuild && !verbose && BuildStamp.isCurrent(root: root, product: appName)
+        let reuse = session == nil && !verbose && BuildStamp.isCurrent(root: root, product: appName)
         let binaryPath: String
         if let session {
             binaryPath = session.binaryPath
@@ -165,6 +171,13 @@ struct Build: AsyncParsableCommand {
             build.printReport()
         }
 
+        if migrate {
+            guard build.succeeded else {
+                RoostUI.log(Self.failure(build), .danger)
+                throw ExitCode.failure
+            }
+            try processManager.migrate(binary: binaryPath, root: root, environment: environment)
+        }
         if build.succeeded {
             if let count = build.count { RoostUI.log("Built with \(count).", .warning) }
             if let tailwind { processManager.startTailwind(binary: tailwind, cwd: cwd) }

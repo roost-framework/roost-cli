@@ -1,5 +1,8 @@
 import ArgumentParser
 import Foundation
+#if canImport(RoostBuildSession)
+import RoostBuildSession
+#endif
 
 @main
 struct RoostCLI: AsyncParsableCommand {
@@ -27,6 +30,13 @@ struct RoostCLI: AsyncParsableCommand {
     /// Names a mistyped command, such as `migrations` for `migrate`, before parsing, and
     /// draws a mistake in the arguments as an error alert on a terminal.
     static func main() async {
+        #if canImport(RoostBuildSession)
+        // Re-exec the installed CLI so a build service failure cannot take down the server.
+        if CommandLine.arguments.dropFirst().first == "--roost-build-session" {
+            await BuildSessionService.main(arguments: Array(CommandLine.arguments.dropFirst(2)))
+            return
+        }
+        #endif
         let arguments: [String]
         do {
             arguments = try CommandSuggestions.check(Array(CommandLine.arguments.dropFirst()), root: Self.self)

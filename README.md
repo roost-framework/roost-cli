@@ -69,14 +69,18 @@ describe them. On a terminal, with an app on swift-roost 3.0.0 or later,
 through a pipe, or with `--format text` or `--format json`, it prints the app's
 own output.
 
-`roost server`, `roost build --watch`, `roost migrate`, `roost db` and
-`roost routes` reuse the executable from the last successful roost build
-when Package.swift, Package.resolved and `Sources/` are unchanged. For example,
-after `roost db setup`, the server can start without another Swift build.
-With `ROOST_ECOSYSTEM_PATH`, `ROOST_FRAMEWORK_PATH` or `ROOST_ESW_PATH` set, or a
-dependency given by `path:`, they build every time, since those sources change
-outside the app. To force a build, run `roost build`, start the server with
-`--verbose`, or pass `--build` to migrate, db or routes.
+Run `roost server` to watch for edits. On supported Swift 6.4 toolchains
+the CLI keeps Swift Build running between saves. It builds the app once
+in `.build/roost/session` so tests and other commands can use the regular
+SwiftPM cache. Use `roost server --migrate` to apply pending migrations
+with that same executable before serving. Migrations only run at startup.
+`roost build --watch` supports the same options.
+
+`roost migrate`, `roost db`, `roost routes` and servers using regular SwiftPM
+builds reuse the last successful roost build when Package.swift,
+Package.resolved and `Sources/` are unchanged. Local package checkouts
+require another build. To force a regular build, run `roost build`, start
+the server with `--verbose`, or pass `--build` to migrate, db or routes.
 
 A new app writes its migrations in Swift, with Spectro's migration DSL. They
 live in `Sources/<App>/Migrations/`, one per file named after its ID, as in
@@ -310,10 +314,12 @@ Use Swift 6.4 or later for local development. `roost server` and
 `roost build --watch` use SwiftPM's default build system. The CLI and
 generated apps still support Swift 6.3.
 
-For faster rebuilds on macOS 15+ with the Swift.org 6.4.0 toolchain, try
-[`roost server --persistent-build`](Experiments/SwiftBuildSession/README.md).
-This opt-in experiment needs a separately built helper and keeps its own
-build directory. The first launch builds the app and its dependencies there.
+The CLI includes [persistent builds](Experiments/SwiftBuildSession/README.md)
+when built with a supported Swift 6.4 release. Building from source for the
+first time takes several minutes. On Ubuntu, the optional build service
+needs `libsqlite3-dev` and `libncurses-dev` at CLI build time. An unsupported
+toolchain or missing development headers selects the regular SwiftPM path.
+Use `roost server --no-persistent-build` to select that path explicitly.
 
 Run `swift test` for the CLI. To test a generated app with the published
 packages, start PostgreSQL locally, put its client tools on your

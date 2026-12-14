@@ -6,7 +6,7 @@ final class PersistentBuild {
     private let root: String
     private let product: String
     private let scratch: String
-    private let helper: URL
+    private let cli: URL
     private let toolchain: String
     private let lock: FileHandle
     private var worker: BuildWorker?
@@ -15,40 +15,25 @@ final class PersistentBuild {
     var binaryPath: String { "\(scratch)/debug/\(product)" }
     let extraWatchPaths: [String]
 
-    static func prepare(root: String, product: String, verbose: Bool) -> PersistentBuild? {
+    static func prepare(root: String, product: String, preference: Bool?, verbose: Bool) -> PersistentBuild? {
+        guard preference != false, !verbose else { return nil }
         func fallback(_ reason: String) -> PersistentBuild? {
-            RoostUI.log("\(reason) Using regular SwiftPM builds.", .warning)
+            if preference == true { RoostUI.log("\(reason) Using regular SwiftPM builds.", .warning) }
             return nil
         }
-        #if os(macOS)
-        guard !verbose else { return fallback("--verbose needs SwiftPM output.") }
-        guard #available(macOS 15, *) else { return fallback("The experimental session needs macOS 15 or later.") }
-        guard let helper = helperURL() else {
-            return fallback("RoostBuildSession is missing. Build Experiments/SwiftBuildSession in release mode.")
+        #if canImport(RoostBuildSession)
+        guard #available(macOS 15, *), let cli = Bundle.main.executableURL?.resolvingSymlinksInPath(),
+              let toolchain = try? currentToolchain(root: root) else {
+            return fallback("The selected Swift toolchain does not support persistent builds.")
         }
-        guard let toolchain = try? currentToolchain(root: root) else {
-            return fallback("The experimental session needs Swift 6.4.0 on macOS.")
-        }
-        guard let session = PersistentBuild(root: root, product: product, helper: helper, toolchain: toolchain) else {
+        guard let session = PersistentBuild(root: root, product: product, cli: cli, toolchain: toolchain) else {
             return fallback("The persistent build directory is unavailable or already in use.")
         }
-        RoostUI.log("Preparing \(product) with SwiftPM in .build/roost/session (experimental).")
+        RoostUI.log("Preparing \(product) with SwiftPM in .build/roost/session.")
         return session
         #else
-        return fallback("The experimental session needs Swift 6.4.0 on macOS.")
+        return fallback("This CLI was built without Swift Build support.")
         #endif
-    }
-
-    /// Look beside the CLI or in the checkout that built it. Never search the app's working directory.
-    private static func helperURL() -> URL? {
-        guard let cli = Bundle.main.executableURL?.resolvingSymlinksInPath() else { return nil }
-        let directory = cli.deletingLastPathComponent()
-        var candidates = [directory.appendingPathComponent("RoostBuildSession")]
-        if let build = directory.pathComponents.lastIndex(of: ".build") {
-            let repo = NSString.path(withComponents: Array(directory.pathComponents[..<build]))
-            candidates.append(URL(fileURLWithPath: repo + "/Experiments/SwiftBuildSession/.build/release/RoostBuildSession"))
-        }
-        return candidates.first { FileManager.default.isExecutableFile(atPath: $0.path) }
     }
 
     static func currentToolchain(root: String) throws -> String? {
@@ -69,13 +54,24 @@ final class PersistentBuild {
         guard process.terminationStatus == 0 else { return nil }
         let info = try JSONDecoder().decode(Info.self, from: output)
         let suffix = "/usr/lib/swift"
-        guard info.swiftCompilerTag == "swift-6.4.0-RELEASE", info.paths.runtimeResourcePath.hasSuffix(suffix) else {
-            return nil
-        }
-        return String(info.paths.runtimeResourcePath.dropLast(suffix.count))
+        guard supports(tag: info.swiftCompilerTag), info.paths.runtimeResourcePath.hasSuffix(suffix) else { return nil }
+        let prefix = String(info.paths.runtimeResourcePath.dropLast(suffix.count))
+        return prefix.isEmpty ? "/" : prefix
     }
 
-    init?(root: String, product: String, helper: URL, toolchain: String) {
+    static func supports(tag: String) -> Bool {
+        #if !canImport(RoostBuildSession)
+        false
+        #elseif compiler(>=6.4.2)
+        tag == "swift-6.4.2-RELEASE" || tag == "swift-6.4.3-RELEASE"
+        #elseif compiler(>=6.4.1)
+        tag == "swift-6.4.1-RELEASE"
+        #else
+        tag == "swift-6.4.0-RELEASE"
+        #endif
+    }
+
+    init?(root: String, product: String, cli: URL, toolchain: String) {
         // SwiftPM caches absolute module paths. Keep the same spelling through
         // symlinked directories such as /tmp and /private/tmp on macOS.
         guard let resolved = realpath(root, nil) else { return nil }
@@ -83,15 +79,15 @@ final class PersistentBuild {
         let root = String(cString: resolved)
         self.root = root
         self.product = product
-        self.helper = helper
+        self.cli = cli
         self.toolchain = toolchain
         scratch = root + "/.build/roost/session"
         let files = FileManager.default
         do {
             try files.createDirectory(atPath: scratch, withIntermediateDirectories: true)
         } catch { return nil }
-        // The helper inherits the locked descriptor as stderr. Even if the CLI exits
-        // during a build, another session must wait until the helper has also exited.
+        // The child inherits the locked descriptor as stderr. Even if the CLI exits
+        // during a build, another session must wait until the child has also exited.
         let fd = open(scratch + ".lock", O_RDWR | O_CREAT | O_NOFOLLOW | O_CLOEXEC, 0o600)
         guard fd >= 0 else { return nil }
         lock = FileHandle(fileDescriptor: fd, closeOnDealloc: true)
@@ -134,7 +130,7 @@ final class PersistentBuild {
             let next = try SessionPlan(root: root, scratch: scratch, product: product)
             // A file added while SwiftPM was planning may be missing from its graph.
             guard next.latestInput < started else { return result }
-            worker = try BuildWorker(helper: helper, root: root, toolchain: toolchain, plan: next, errors: lock)
+            worker = try BuildWorker(cli: cli, root: root, toolchain: toolchain, plan: next, errors: lock)
             RoostUI.log("Persistent Swift Build session ready.")
         } catch {
             disable("Could not load the SwiftPM plan.")

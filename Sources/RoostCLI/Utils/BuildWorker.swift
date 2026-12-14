@@ -1,6 +1,6 @@
 import Foundation
 
-/// Line protocol with Experiments/SwiftBuildSession. The helper is sequential,
+/// Line protocol with the build service in a separate roost process,
 /// with a single outstanding request. Keep diagnostics off the reply pipe so
 /// a compiler error larger than the pipe buffer cannot block the worker.
 final class BuildWorker {
@@ -11,12 +11,12 @@ final class BuildWorker {
     private let output = Pipe()
     private let errors: FileHandle
 
-    init(helper: URL, root: String, toolchain: String, plan: SessionPlan, errors: FileHandle) throws {
+    init(cli: URL, root: String, toolchain: String, plan: SessionPlan, errors: FileHandle) throws {
         self.errors = errors
         self.plan = plan
-        process.executableURL = helper
+        process.executableURL = cli
         process.currentDirectoryURL = URL(fileURLWithPath: root)
-        process.arguments = [toolchain, plan.manifest, plan.request]
+        process.arguments = ["--roost-build-session", toolchain, plan.manifest, plan.request]
         process.standardInput = input
         process.standardOutput = output
         process.standardError = errors
