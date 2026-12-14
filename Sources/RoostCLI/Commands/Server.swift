@@ -13,11 +13,15 @@ struct Server: AsyncParsableCommand {
     @Flag(name: .long, help: "Show everything swift build prints, not only the errors and warnings in your code")
     var verbose: Bool = false
 
+    @Flag(name: .long, help: "Experimental: reuse a Swift Build session across edits (macOS, Swift 6.4.0).")
+    var persistentBuild: Bool = false
+
     func run() async throws {
         var build = Build()
         build.watch = true
         build.port = port
         build.verbose = verbose
+        build.persistentBuild = persistentBuild
         try await build.run()
     }
 }

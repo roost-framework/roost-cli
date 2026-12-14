@@ -79,7 +79,9 @@ enum BuildOutput {
     static func warnings(in diagnostics: [BuildDiagnostic], root: String) -> [BuildDiagnostic] {
         let prefix = root.hasSuffix("/") ? root : root + "/"
         return diagnostics.filter {
-            $0.severity == .warning && $0.path.hasPrefix(prefix) && !$0.path.hasPrefix(prefix + ".build/checkouts/")
+            $0.severity == .warning && $0.path.hasPrefix(prefix)
+                && !$0.path.hasPrefix(prefix + ".build/checkouts/")
+                && !$0.path.hasPrefix(prefix + ".build/roost/session/checkouts/")
         }
     }
 

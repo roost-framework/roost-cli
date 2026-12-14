@@ -12,6 +12,13 @@ struct Build: AsyncParsableCommand {
     @Flag(name: .long, help: "Watch for file changes and rebuild automatically")
     var watch: Bool = false
 
+    @Flag(name: .long, help: "Experimental: reuse a Swift Build session with --watch (macOS, Swift 6.4.0).")
+    var persistentBuild: Bool = false
+
+    func validate() throws {
+        if persistentBuild && !watch { throw ValidationError("--persistent-build requires --watch.") }
+    }
+
     @Option(name: .long, help: "Port to run the server on (watch mode only)")
     var port: Int?
 
@@ -103,14 +110,20 @@ struct Build: AsyncParsableCommand {
         let environment = ProcessInfo.processInfo.environment.merging(defaults) { inherited, _ in inherited }
         try DevDatabase.start(root: root, appName: appName, environment: environment)
 
+        let session = persistentBuild ? PersistentBuild.prepare(root: root, product: appName, verbose: verbose) : nil
         let watcher = FileWatcher(
-            paths: [(root as NSString).appendingPathComponent("Sources")],
+            paths: [(root as NSString).appendingPathComponent("Sources")] + (session?.extraWatchPaths ?? []),
             extensions: ["swift", "esw", "hesw", "heex"]
         )
-        let reuse = !verbose && BuildStamp.isCurrent(root: root, product: appName)
-        let binaryPath = reuse
-            ? BuildStamp.executablePath(root: root, product: appName)
-            : try ProcessManager.binaryPath(product: appName, root: root)
+        let reuse = !persistentBuild && !verbose && BuildStamp.isCurrent(root: root, product: appName)
+        let binaryPath: String
+        if let session {
+            binaryPath = session.binaryPath
+        } else if reuse {
+            binaryPath = BuildStamp.executablePath(root: root, product: appName)
+        } else {
+            binaryPath = try ProcessManager.binaryPath(product: appName, root: root)
+        }
 
         let explicitPort = self.port ?? environment["ROOST_PORT"].flatMap(Int.init)
         let port = explicitPort ?? Self.freePort(from: 8080)
@@ -139,6 +152,9 @@ struct Build: AsyncParsableCommand {
         let build: SwiftBuild.Outcome
         if let tailwind, !Self.compileTailwind(tailwind, in: cwd) {
             build = SwiftBuild.Outcome(succeeded: false)
+        } else if let session {
+            build = session.build()
+            build.printReport()
         } else if reuse {
             RoostUI.log("Reusing the current build of \(appName).")
             build = SwiftBuild.Outcome(succeeded: true)
@@ -163,7 +179,7 @@ struct Build: AsyncParsableCommand {
             RoostUI.log("\(names.count == 1 ? names[0] : "\(names.count) files") changed. Rebuilding \(appName)...")
             let rebuildStart = CFAbsoluteTimeGetCurrent()
 
-            let rebuild = self.runBuildSync(appName, cwd: cwd)
+            let rebuild = self.runBuildSync(appName, cwd: cwd, session: session)
             let rebuildDuration = CFAbsoluteTimeGetCurrent() - rebuildStart
 
             if rebuild.succeeded {
@@ -218,11 +234,11 @@ struct Build: AsyncParsableCommand {
 
     /// A rebuild, which shows SwiftPM's step count on a line of its own: the server may write
     /// its log meanwhile, which a spinner would draw over.
-    private func runBuildSync(_ appName: String, cwd: String) -> SwiftBuild.Outcome {
+    private func runBuildSync(_ appName: String, cwd: String, session: PersistentBuild?) -> SwiftBuild.Outcome {
         if let tailwindBinary = Self.tailwindBinary(in: cwd), !Self.compileTailwind(tailwindBinary, in: cwd) {
             return SwiftBuild.Outcome(succeeded: false)
         }
-        let build = SwiftBuild.run(appName, in: cwd, verbose: verbose)
+        let build = session?.build() ?? SwiftBuild.run(appName, in: cwd, verbose: verbose)
         build.printReport()
         return build
     }

@@ -310,6 +310,11 @@ Use Swift 6.4 or later for local development. `roost server` and
 `roost build --watch` use SwiftPM's default build system. The CLI and
 generated apps still support Swift 6.3.
 
+For faster rebuilds on macOS 15+ with the Swift.org 6.4.0 toolchain, try
+[`roost server --persistent-build`](Experiments/SwiftBuildSession/README.md).
+This opt-in experiment needs a separately built helper and keeps its own
+build directory. The first launch builds the app and its dependencies there.
+
 Run `swift test` for the CLI. To test a generated app with the published
 packages, start PostgreSQL locally, put its client tools on your
 path and run the following from the CLI checkout.

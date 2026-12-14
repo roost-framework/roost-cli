@@ -9,6 +9,7 @@ enum SwiftBuild {
         var count: String?
         /// The diagnostics to print, or the end of SwiftPM's output when a build failed without one.
         var report: [String] = []
+        var hasCompilerError = false
 
         func printReport() {
             for line in report { print(line) }
@@ -23,11 +24,11 @@ enum SwiftBuild {
     /// `progress` receives the step count, such as `12/340`, as SwiftPM prints it; without
     /// it, a terminal shows the count on a line of its own.
     static func run(
-        _ product: String, in root: String, verbose: Bool, progress: ((String) -> Void)? = nil
+        _ product: String, in root: String, verbose: Bool, scratch: String? = nil, progress: ((String) -> Void)? = nil
     ) -> Outcome {
         let process = Process()
         process.executableURL = URL(fileURLWithPath: "/usr/bin/env")
-        process.arguments = ["swift", "build"]
+        process.arguments = ["swift", "build"] + (scratch.map { ["--scratch-path", $0, "--product", product] } ?? [])
         process.currentDirectoryURL = URL(fileURLWithPath: root)
         let pipe = Pipe()
         if !verbose {
@@ -44,7 +45,7 @@ enum SwiftBuild {
         // Both output modes wait for SwiftPM before returning. Share successful builds
         // with the next server, migration, database or routes command.
         defer {
-            if process.terminationStatus == 0 {
+            if scratch == nil, process.terminationStatus == 0 {
                 BuildStamp.record(root: root, product: product, started: started)
             }
         }
@@ -68,15 +69,21 @@ enum SwiftBuild {
         process.waitUntilExit()
         let succeeded = process.terminationStatus == 0
 
+        return outcome(succeeded: succeeded, output: output, root: root)
+    }
+
+    static func outcome(succeeded: Bool, output: Data, root: String) -> Outcome {
         let text = String(decoding: output, as: UTF8.self)
         let diagnostics = BuildOutput.diagnostics(in: text)
         let base = base(of: diagnostics, root: root)
         var report = BuildOutput.report(diagnostics, root: base, paint: RoostUI.paint)
-        if !succeeded, !diagnostics.contains(where: { $0.severity == .error }) {
+        let hasCompilerError = diagnostics.contains { $0.severity == .error }
+        if !succeeded, !hasCompilerError {
             report += BuildOutput.tail(of: text)
             report.append(RoostUI.paint(.muted, "Run again with --verbose for everything swift build printed."))
         }
-        return Outcome(succeeded: succeeded, count: BuildOutput.count(diagnostics, root: base), report: report)
+        return Outcome(succeeded: succeeded, count: BuildOutput.count(diagnostics, root: base),
+                       report: report, hasCompilerError: hasCompilerError)
     }
 
     /// Builds `product` under a progress step on standard error, as `roost migrate` builds the

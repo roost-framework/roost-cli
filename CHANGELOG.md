@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- `roost server --persistent-build` and `roost build --watch --persistent-build`
+  can keep Swift Build alive between edits on macOS with Swift 6.4.0.
+  The experimental helper builds in isolation and falls back to SwiftPM
+  when the saved plan changes or the helper is unavailable.
 - `roost server` and `roost build --watch` check for edits every 200 ms
   and group saves for 100 ms before rebuilding. Renames during that
   interval now report both paths. Saving identical contents skips the
