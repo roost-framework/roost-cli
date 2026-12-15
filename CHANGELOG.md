@@ -1,11 +1,17 @@
 # Changelog
 
-## Unreleased
+## 3.12.0 — 2026-12-15
 
-- `roost server` and `roost build --watch` automatically reuse Swift Build
-  sessions on compatible Swift 6.4 installations. The CLI includes the build
-  service and falls back to regular SwiftPM builds when needed. Use
-  `--no-persistent-build` to opt out.
+The development server reuses Swift Build between edits by default on
+supported Swift 6.4 toolchains. New apps use Roost 4.2.0, which lets the
+browser reconnect after 100 ms when the server restarts. Existing apps
+can update swift-roost to 4.2.0 to get the faster reconnect.
+
+- `roost server` and `roost build --watch` share the same defaults.
+  The CLI bundles the build service with Swift 6.4.0 through 6.4.3.
+  Linux also requires the SQLite and ncurses headers at install time.
+  On other toolchains, including Swift 6.3, the CLI uses regular SwiftPM
+  builds. Use `--no-persistent-build` to opt out of persistent builds.
 - `roost server --migrate` runs pending migrations once with the server
   executable before starting the app.
 - The watcher checks for edits every 200 ms, groups saves for 100 ms and
